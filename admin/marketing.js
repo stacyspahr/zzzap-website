@@ -9,7 +9,9 @@
 // Stacy can see them all in one place and check they match. Files live in
 // assets/app-videos/. Rule: a video added, re-recorded or retired updates
 // APP_VIDEOS and its file in the same commit (BACKLOG How we work, "Demo
-// videos all feel the same").
+// videos all feel the same"). Old ones come off: once a replacement ships
+// in the App Store app, or a video is re-recorded, delete the old file and
+// its entry (Stacy 11/28).
 
 import { loadVoice, renderVoice } from "./voice-view.js";
 
