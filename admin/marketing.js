@@ -4,6 +4,12 @@
 // never put private information on this tab.
 //
 // To add a file: drop it in assets/brand/ and add a line to BRAND_GROUPS.
+//
+// App videos (Stacy 11/28): every how-to video the app plays, or will, so
+// Stacy can see them all in one place and check they match. Files live in
+// assets/app-videos/. Rule: a video added, re-recorded or retired updates
+// APP_VIDEOS and its file in the same commit (BACKLOG How we work, "Demo
+// videos all feel the same").
 
 import { loadVoice, renderVoice } from "./voice-view.js";
 
@@ -60,6 +66,75 @@ const BRAND_GROUPS = [
             { label: "App Store header, centered", file: "app-store-header-centered.png" },
             { label: "Screenshot: results (iPhone Duo)", file: "screenshot-duo-results.jpg" },
         ],
+    },
+];
+
+const APP_VIDEOS_DIR = "../assets/app-videos/";
+
+// status: in the App Store app now, ready for a coming build, or needs
+// re-recording. style: whether it follows the video rule (4:5, whole phone to
+// close up and back, yellow ring, fingertip), the 1.2 tour's look (kept tall,
+// Stacy 11/28), or older.
+const APP_VIDEOS = [
+    {
+        name: "Vote from the Lock Screen",
+        file: "lockscreen-vote.mp4",
+        where: "Ladder card “Vote from the Lock Screen” → Show Me",
+        build: "The 1.2.x after the 1.2 submit (with the ladder freeze and first tips)",
+        shape: "4:5",
+        style: "New look",
+        status: "Ready for the next build",
+        note: "Drawn in code to match Apple’s Lock Screen (11/28). Replaces the phone recording below.",
+    },
+    {
+        name: "Vote from the Lock Screen (old)",
+        file: "lockscreen-vote-old.mp4",
+        where: "Ladder card “Vote from the Lock Screen” → Show Me",
+        build: "In the app since 11/15",
+        shape: "Nearly square",
+        style: "Old: phone screen recording",
+        status: "In the app, being replaced",
+        note: "Stacy’s own phone recording. Goes away when the new one ships.",
+    },
+    {
+        name: "New in 1.2: Text a zzzap",
+        file: "new-in-1-2-text.mp4",
+        where: "New in 1.2 card → Quick Tour, page 1",
+        build: "1.2",
+        shape: "Tall",
+        style: "1.2 tour look (zoom, ring, fingertip; stays tall)",
+        status: "In 1.2",
+        note: "Leave as is (Stacy, 11/28). Future New in tours use 4:5.",
+    },
+    {
+        name: "New in 1.2: Circles for everyone",
+        file: "new-in-1-2-circles.mp4",
+        where: "New in 1.2 card → Quick Tour, page 2",
+        build: "1.2",
+        shape: "Tall",
+        style: "1.2 tour look (zoom, ring, fingertip; stays tall)",
+        status: "In 1.2",
+        note: "Leave as is (Stacy, 11/28).",
+    },
+    {
+        name: "How did it turn out?",
+        file: "comment.mp4",
+        where: "Ladder card “How did it turn out?” (step 5)",
+        build: "Not in the app yet",
+        shape: "Tall",
+        style: "Old: no zoom, ring or fingertip",
+        status: "Needs re-recording",
+        note: "Re-record in the new look at the ladder freeze build, once Stacy picks the card’s words.",
+    },
+    {
+        name: "How did it turn out? (iPhone Duo)",
+        file: "comment-duo.mp4",
+        where: "Same card, on the Duo",
+        build: "Not in the app yet",
+        shape: "Duo screen",
+        style: "Old: no zoom, ring or fingertip",
+        status: "Needs re-recording",
+        note: "Re-record with the one above, in 4:5.",
     },
 ];
 
@@ -184,6 +259,47 @@ function animatedLogo() {
     ], () => { frame.src = url; });
 }
 
+// Every app video, playing, with where it shows and whether it matches.
+// The videos only load once the section is opened.
+function appVideos() {
+    const grid = el("div", "mkt-video-grid");
+    const players = [];
+    for (const item of APP_VIDEOS) {
+        const tile = el("div", "mkt-video-tile");
+        const frame = el("div", "mkt-video-frame");
+        const video = el("video");
+        video.muted = true;
+        video.loop = true;
+        video.playsInline = true;
+        video.controls = true;
+        video.preload = "none";
+        video.dataset.src = APP_VIDEOS_DIR + item.file;
+        frame.append(video);
+        players.push(video);
+        const head = el("div", "mkt-video-head");
+        head.append(el("div", "surge-name", item.name), el("span", "stat-tag", item.status));
+        const facts = el("div", "mkt-video-facts");
+        for (const [label, text] of [["Plays", item.where], ["Build", item.build], ["Shape", item.shape], ["Look", item.style]]) {
+            const row = el("div", "mkt-video-fact");
+            row.append(el("span", "mkt-video-label", label), el("span", "", text));
+            facts.append(row);
+        }
+        tile.append(frame, head, facts);
+        if (item.note) tile.append(el("div", "surge-muted mkt-video-note", item.note));
+        grid.append(tile);
+    }
+    const ready = APP_VIDEOS.filter(v => v.style === "New look").length;
+    return section("videos", "App videos", `${APP_VIDEOS.length} videos, ${ready} in the new look`, [
+        el("p", "surge-muted mkt-group-note", "Every how-to video the app plays or will. The new look: 4:5, starts on the whole phone, moves in close, a yellow ring and a fingertip, then back out. The words go above the video in the app, never in it."),
+        grid,
+    ], () => {
+        for (const video of players) {
+            video.src = video.dataset.src;
+            video.play().catch(() => {});
+        }
+    });
+}
+
 function basics() {
     const list = el("div", "mkt-basics");
     for (const [label, text] of BASICS) {
@@ -224,6 +340,8 @@ document.getElementById("marketing-card").replaceChildren(
     heading("Brand files"),
     animatedLogo(),
     ...brandGroups(),
+    heading("In the app"),
+    appVideos(),
     heading("Guidelines"),
     basics(),
     voiceGuide(),
