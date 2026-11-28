@@ -297,7 +297,7 @@
     },
     {
       "say": "Text Someone Not on Zzzap",
-      "means": "Send a Strike to a friend who isn't on Zzzap: you text them a link from Messages and they vote on a web page, no app needed. If they join from the link, you're connected. People already on Zzzap get it in the app, not by text. In TestFlight 11/19, not on the App Store yet: don't mention it in posts or notes until it ships.",
+      "means": "Send a Strike to a friend who isn't on Zzzap: you text them a link from Messages and they vote on a web page, no app needed. If they join from the link, you're connected. People already on Zzzap get it in the app, not by text. Ships in 1.2 (submitted 11/29). OK to write about now for in-app words (ladder steps, notes): only 1.2 apps show the ladder steps, and the admin picks who gets a note. Don't mention it in public posts until 1.2 is on the App Store.",
       "avoid": [
         "SMS invite",
         "text blast",
