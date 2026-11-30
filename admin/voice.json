@@ -1,6 +1,6 @@
 {
   "_about": "The Zzzap voice. One copy for everyone: people read it on the admin site (Marketing and Zzzap Official tabs), and Say It Like Zzzap feeds this same file to the AI. When the app adds, renames, or drops a term, update this file in the same change. Approved by Stacy 2026-10-30. Everything Zzzap Official says (notes, Official zzzaps, social captions) goes through Say It Like Zzzap first (Stacy 2026-11-15).",
-  "updated": "2026-11-26",
+  "updated": "2026-11-30",
   "personality": [
     {
       "trait": "A friend with good energy",
@@ -297,11 +297,36 @@
     },
     {
       "say": "Text Someone Not on Zzzap",
-      "means": "Send a Strike to a friend who isn't on Zzzap: you text them a link from Messages and they vote on a web page, no app needed. If they join from the link, you're connected. People already on Zzzap get it in the app, not by text. Ships in 1.2 (submitted 11/29). OK to write about now for in-app words (ladder steps, notes): only 1.2 apps show the ladder steps, and the admin picks who gets a note. Don't mention it in public posts until 1.2 is on the App Store.",
+      "means": "Send a Strike to a friend who isn't on Zzzap: you text them a link from Messages and they vote on a web page, no app needed. Their thoughts show in your zzzap. If they join from the link, you're connected. People already on Zzzap get it in the app, not by text. Up to 5 texted people per zzzap on every plan. Ships in 1.2 (submitted 11/30). Public posts about it wait until 1.2 is on the App Store.",
       "avoid": [
         "SMS invite",
         "text blast",
         "invite by text"
+      ]
+    },
+    {
+      "say": "On Android / Not on Zzzap",
+      "means": "Gray labels under a person. On Android: they opened your text link on an Android phone, so keep texting them (no Zzzap for Android yet). Not on Zzzap: they don't have Zzzap, deleted it, or haven't opened it in a while, so text them instead. In 1.2.",
+      "avoid": [
+        "inactive",
+        "offline",
+        "unreachable"
+      ]
+    },
+    {
+      "say": "New Zzzap button",
+      "means": "A button you add to Control Center, the Lock Screen, or the Action button. Tapping it opens Zzzap straight to New. In 1.2.",
+      "avoid": [
+        "widget",
+        "shortcut"
+      ]
+    },
+    {
+      "say": "Text a Reminder",
+      "means": "On the profile of someone you asked to follow you back: opens Messages with your profile link so they can follow you back. You send it yourself. In 1.2.",
+      "avoid": [
+        "nudge",
+        "ping"
       ]
     }
   ],
