@@ -1260,8 +1260,8 @@
             </div> <!-- /inbox panel -->
 
             <div class="admin-panel" data-panel="ladder" hidden>
-            <!-- Ladder (Stacy 11/17): the notes ladder's control panel.
-                 Counts only, never who. ladder.js; words only through Say It Like Zzzap. -->
+            <!-- Ladder: results only (frozen in the app from 1.2.1, Stacy 11/27).
+                 Counts only, never who. ladder.js. -->
             <div class="ladder-view" data-ladder-view="list">
                 <div class="card surge-panel-card">
                     <div class="reach-top">
@@ -1271,14 +1271,9 @@
                     <div id="ladder-summary" style="margin-top: 16px;"></div>
                     <h3 class="surge-h3">Steps</h3>
                     <div id="ladder-steps"></div>
-                    <button type="button" id="ladder-add" class="btn-secondary" style="margin-top: 12px;">Add Step</button>
                     <h3 class="surge-h3">Pacing</h3>
-                    <div id="ladder-pacing" class="ladder-pacing"></div>
-                    <div class="appwords-footer ladder-footer">
-                        <span id="ladder-unsaved" class="surge-muted"></span>
-                        <button type="button" id="ladder-save" class="btn-primary" disabled>Save</button>
-                    </div>
-                    <div id="ladder-status" class="status-message"></div>
+                    <p id="ladder-pacing" class="surge-muted"></p>
+                    <p class="surge-muted">Built into the app from 1.2.1. Changing a step, its words or the pacing is an app update.</p>
                 </div>
             </div>
             <div class="ladder-view" data-ladder-view="step" hidden>
@@ -1414,6 +1409,6 @@
     <script type="module" src="inbox.js?v=15"></script>
     <script type="module" src="stats.js?v=14"></script>
     <script type="module" src="marketing.js?v=8"></script>
-    <script type="module" src="ladder.js?v=5"></script>
+    <script type="module" src="ladder.js?v=6"></script>
 </body>
 </html>
