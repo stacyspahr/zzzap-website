@@ -297,7 +297,7 @@
     },
     {
       "say": "Text Someone Not on Zzzap",
-      "means": "Send a Strike to a friend who isn't on Zzzap: you text them a link from Messages and they vote on a web page, no app needed. Their thoughts show in your zzzap. If they join from the link, you're connected. People already on Zzzap get it in the app, not by text. Up to 5 texted people per zzzap on every plan. Ships in 1.2 (submitted 11/30). Public posts about it wait until 1.2 is on the App Store.",
+      "means": "Send a Strike to a friend who isn't on Zzzap: you text them a link from Messages and they vote on a web page, no app needed. Their thoughts show in your zzzap. If they join from the link, you're connected. People already on Zzzap get it in the app, not by text. Up to 5 texted people per zzzap on every plan. Live in 1.2 (December 1, 2026), the feature we promote. The feature as a whole is called Text a Zzzap.",
       "avoid": [
         "SMS invite",
         "text blast",
