@@ -297,11 +297,20 @@
     },
     {
       "say": "Text Someone Not on Zzzap",
-      "means": "Send a Strike to a friend who isn't on Zzzap: you text them a link from Messages and they vote on a web page, no app needed. Their thoughts show in your zzzap. If they join from the link, you're connected. People already on Zzzap get it in the app, not by text. Up to 5 texted people per zzzap on every plan. Live in 1.2 (December 1, 2026), the feature we promote. The feature as a whole is called Text a Zzzap.",
+      "means": "Send a Strike to a friend who isn't on Zzzap: you text them a link from Messages and they vote on a web page, no app needed. Their thoughts show in your zzzap. If they join from the link, you're connected. Your followers get it in the app; anyone else, even on Zzzap but not following you, gets it by text (from 1.2.1). Up to 5 texted people per zzzap on every plan. Live in 1.2 (December 1, 2026), the feature we promote. The feature as a whole is called Text a Zzzap.",
       "avoid": [
         "SMS invite",
         "text blast",
         "invite by text"
+      ]
+    },
+    {
+      "say": "By text",
+      "means": "Gray line under someone a zzzap reaches by text instead of in the app, in Send To's one list of people (followers and contacts together). People on Zzzap get no line: mark the exception, not the rule. The filter menu calls it By Text. In 1.2.1.",
+      "avoid": [
+        "SMS",
+        "texted user",
+        "non-user"
       ]
     },
     {
