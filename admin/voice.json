@@ -1,6 +1,6 @@
 {
   "_about": "The Zzzap voice. One copy for everyone: people read it on the admin site (Marketing and Zzzap Official tabs), and Say It Like Zzzap feeds this same file to the AI. When the app adds, renames, or drops a term, update this file in the same change. Approved by Stacy 2026-10-30. Everything Zzzap Official says (notes, Official zzzaps, social captions) goes through Say It Like Zzzap first (Stacy 2026-11-15).",
-  "updated": "2026-11-30",
+  "updated": "2026-12-03",
   "personality": [
     {
       "trait": "A friend with good energy",
@@ -210,6 +210,16 @@
         "save",
         "bookmark",
         "favorite"
+      ]
+    },
+    {
+      "say": "coins / See All Coins",
+      "means": "Not out yet, so never mention them in public writing. Coins you earn by voting and sending, like Under the Wire. You show 3 under your name; tap one to flip it. Never sold, never counted as a total, never ranked.",
+      "avoid": [
+        "badges",
+        "achievements",
+        "points",
+        "rewards"
       ]
     },
     {
