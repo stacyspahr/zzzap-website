@@ -160,6 +160,21 @@ function ruleWords(rule) {
     }
 }
 
+/// What kind of coin: Given (handed out with Give), Levels up (Wood → Copper
+/// → Electrum), or One time (gunmetal). Until Zak's part 2 saves `kind`, it
+/// follows from the rule (Stacy, 12/9: it has to say which).
+function kindOf(coin) {
+    if (coin.kind === "given") return "given";
+    if (coin.kind === "counting" || coin.kind === "oneTime") return coin.kind;
+    return RULES[coin.rule?.type]?.counts ? "counting" : "oneTime";
+}
+
+const KIND_WORDS = {
+    counting: ["Levels up", "Wood → Copper → Electrum. Its three steps are set here once Zak's part 2 is live."],
+    oneTime: ["One time", "Earned once, in gunmetal."],
+    given: ["Given", "Handed out with Give, in its own two-tone look."],
+};
+
 /// Where a coin sits in the list.
 function group(coin, now = Date.now()) {
     if (coin.retired) return "retired";
@@ -255,11 +270,13 @@ function renderList() {
 function coinRow(coin) {
     const row = el("button", "coin-row");
     row.type = "button";
-    const counts = RULES[coin.rule?.type]?.counts;
-    row.append(coinView({ color: coin.color, level: counts ? "electrum" : "gunmetal", name: coin.name, size: 44 }));
+    const kind = kindOf(coin);
+    row.append(coinView({ color: coin.color, level: kind === "counting" ? "electrum" : "gunmetal", name: coin.name, size: 44 }));
     const text = el("div", "coin-row-text");
-    text.append(el("div", "coin-row-name", coin.name || "Untitled"),
-        el("div", "coin-row-rule", ruleWords(coin.rule) + (coin.hidden ? " · hidden" : "") + (coin.side === "sending" ? " · sending" : " · voting")));
+    const detail = el("div", "coin-row-rule");
+    detail.append(el("span", `coin-kind coin-kind-${kind}`, KIND_WORDS[kind][0]),
+        document.createTextNode(` · ${ruleWords(coin.rule)}${coin.hidden ? " · hidden" : ""}${coin.side === "sending" ? " · sending" : " · voting"}`));
+    text.append(el("div", "coin-row-name", coin.name || "Untitled"), detail);
     row.append(text);
     // Earned totals come from getCoinStats (Zak's part 2).
     row.append(el("div", "coin-row-count", "—"));
@@ -390,8 +407,11 @@ function renderRuleSettings() {
         fields.push(yearly, range);
         queueMicrotask(sync);
     }
-    if (RULES[type]?.counts) {
-        fields.push(el("p", "surge-muted", "A counting coin: it levels up Wood, Copper, Electrum. Its three steps are set here once Zak's part 2 is live."));
+    if (RULES[type]) {
+        const kind = RULES[type].counts ? "counting" : "oneTime";
+        const line = el("p", "surge-muted");
+        line.append(el("span", `coin-kind coin-kind-${kind}`, KIND_WORDS[kind][0]), document.createTextNode(` ${KIND_WORDS[kind][1]}`));
+        fields.push(line);
     }
     els.ruleSettings.replaceChildren(...fields);
     renderPreview();
