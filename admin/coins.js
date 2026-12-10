@@ -160,6 +160,28 @@ function ruleWords(rule) {
     }
 }
 
+/// What each level takes for the starter coins that level up (the app's
+/// samples). Read-only until Zak's part 2 saves `levelSteps`; then they're
+/// set on this page for any coin (Stacy, 12/9).
+const PLANNED_STEPS = {
+    firstIn: { steps: [5, 25, 100], unit: "first votes" },
+    fullHouse: { steps: [1, 10, 25], unit: "zzzaps everyone voted on" },
+    unanimous: { steps: [1, 10, 25], unit: "zzzaps with one answer" },
+    deadHeat: { steps: [1, 5, 15], unit: "exact ties" },
+    broughtAFriend: { steps: [1, 5, 15], unit: "friends who joined" },
+    hasThoughts: { steps: [10, 50, 200], unit: "comments" },
+    calledIt: { steps: [5, 10, 20], unit: "winners in a row" },
+};
+
+/// "Wood 5 · Copper 25 · Electrum 100 first votes", or null.
+function stepsWords(coin) {
+    const saved = Array.isArray(coin.levelSteps) && coin.levelSteps.length === 3 ? { steps: coin.levelSteps, unit: "" } : null;
+    const plan = saved || PLANNED_STEPS[coin.id];
+    if (!plan) return null;
+    const [a, b, c] = plan.steps;
+    return `Wood ${a} · Copper ${b} · Electrum ${c}${plan.unit ? ` ${plan.unit}` : ""}`;
+}
+
 /// What kind of coin: Given (handed out with Give), Levels up (Wood → Copper
 /// → Electrum), or One time (gunmetal). Until Zak's part 2 saves `kind`, it
 /// follows from the rule (Stacy, 12/9: it has to say which).
@@ -277,6 +299,8 @@ function coinRow(coin) {
     detail.append(el("span", `coin-kind coin-kind-${kind}`, KIND_WORDS[kind][0]),
         document.createTextNode(` · ${ruleWords(coin.rule)}${coin.hidden ? " · hidden" : ""}${coin.side === "sending" ? " · sending" : " · voting"}`));
     text.append(el("div", "coin-row-name", coin.name || "Untitled"), detail);
+    const steps = kind === "counting" ? stepsWords(coin) : null;
+    if (steps) text.append(el("div", "coin-row-rule", steps));
     row.append(text);
     // Earned totals come from getCoinStats (Zak's part 2).
     row.append(el("div", "coin-row-count", "—"));
@@ -412,6 +436,13 @@ function renderRuleSettings() {
         const line = el("p", "surge-muted");
         line.append(el("span", `coin-kind coin-kind-${kind}`, KIND_WORDS[kind][0]), document.createTextNode(` ${KIND_WORDS[kind][1]}`));
         fields.push(line);
+        const steps = kind === "counting" ? stepsWords(editing) : null;
+        if (steps) {
+            const plan = el("div", "coin-steps");
+            plan.append(el("div", "coin-steps-title", Array.isArray(editing.levelSteps) ? "Each level takes" : "Each level takes (planned)"),
+                el("div", "coin-steps-line", steps));
+            fields.push(plan);
+        }
     }
     els.ruleSettings.replaceChildren(...fields);
     renderPreview();
