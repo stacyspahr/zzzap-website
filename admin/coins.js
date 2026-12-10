@@ -60,6 +60,49 @@ const RIMS = {
 };
 const LEVELS = [["wood", "Wood"], ["copper", "Copper"], ["electrum", "Electrum"]];
 
+/// The starter coins (the app's samples, EarnedBadges.swift), added once with
+/// Add Starter Coins (Stacy, 12/9). Their ids are the app's names, so a coin
+/// already added is skipped and the app can match its picture. The words are
+/// the hand-written placeholders: run each through Say It Like Zzzap before
+/// launch. Saved Just Me, so nobody else sees them until Stacy says.
+const STARTERS = [
+    { id: "underTheWire", name: "Under the Wire", color: "#FF6B33", side: "voting",
+      howToLine: "Get your vote in with a minute to spare.", earnedLine: "Down to the last minute, and you still made it count.",
+      rule: { type: "votedWithinSeconds", settings: { seconds: 60 } } },
+    { id: "tieBreaker", name: "Tie Breaker", color: "#9E61F5", side: "voting",
+      howToLine: "Be the vote that breaks a tie.", earnedLine: "It was dead even. Then you showed up.",
+      rule: { type: "brokeTie", settings: {} } },
+    { id: "firstIn", name: "First In", color: "#F24554", side: "voting",
+      howToLine: "Be the first vote in, 5 times.", earnedLine: "Your vote was the first one in.",
+      rule: { type: "firstVoteNTimes", settings: { count: 5 } } },
+    { id: "fullHouse", name: "Full House", color: "#33C26E", side: "sending",
+      howToLine: "Send a zzzap everyone votes on.", earnedLine: "You sent it, and every single person voted.",
+      rule: { type: "everyoneSentToVoted", settings: {} } },
+    { id: "unanimous", name: "Unanimous", color: "#21A88F", side: "sending",
+      howToLine: "Send a zzzap where every vote picks the same answer.", earnedLine: "Every vote, one answer. Your people agree.",
+      rule: { type: "allVotesOneAnswer", settings: { minVotes: 2 } } },
+    { id: "deadHeat", name: "Dead Heat", color: "#B38FF2", side: "sending",
+      howToLine: "Send a zzzap that ends in an exact tie.", earnedLine: "An exact tie. Nobody saw that coming.",
+      rule: { type: "exactTie", settings: {} } },
+    { id: "broughtAFriend", name: "Brought a Friend", color: "#FF806B", side: "sending",
+      howToLine: "Text a zzzap to someone who then joins Zzzap.", earnedLine: "You texted a zzzap, and a friend joined.",
+      rule: { type: "textedPersonJoined", settings: {} } },
+    { id: "bigCrowd", name: "Big Crowd", color: "#FA8C29", side: "sending",
+      howToLine: "Get 10 votes on one zzzap.", earnedLine: "Ten people weighed in on one zzzap.",
+      rule: { type: "nPeopleVoted", settings: { count: 10 } } },
+    { id: "valentines", name: "Valentine's Day", color: "#DB294D", side: "sending",
+      howToLine: "Send or vote on a zzzap on Valentine's Day.", earnedLine: "Love was in the air, and so was your zzzap.",
+      rule: { type: "votedOrSentInWindow", settings: { side: "any", window: { type: "yearly", fromMonthDay: "02-14", toMonthDay: "02-14" } } } },
+    // Waiting on Zak's coins part 2: building-block rules (item 8) and Give.
+    { id: "calledIt", name: "Called It", waitingOn: "its rule" },
+    { id: "hasThoughts", name: "Has Thoughts", waitingOn: "its rule" },
+    { id: "boldPick", name: "Bold Pick", waitingOn: "its rule" },
+    { id: "nightOwl", name: "Night Owl", waitingOn: "its rule" },
+    { id: "photoFinish", name: "Photo Finish", waitingOn: "its rule" },
+    { id: "dayOne", name: "Day One", waitingOn: "Give" },
+    { id: "founder", name: "Founder", waitingOn: "Give" },
+];
+
 // ---------- State ----------
 
 let coins = [];          // { id, ...def } from config/badges/items
@@ -599,6 +642,60 @@ function askRetire() {
     $("coin-retire").showModal();
 }
 
+// ---------- Add Starter Coins ----------
+
+/// Saves every starter coin the server can take that isn't on the list yet,
+/// Just Me. Safe to press again: coins already added are skipped.
+async function addStarters() {
+    const status = $("coins-status");
+    const have = new Set(coins.map(c => c.id));
+    const ready = STARTERS.filter(s => s.rule && !have.has(s.id));
+    const waiting = STARTERS.filter(s => !s.rule && !have.has(s.id));
+    if (!ready.length) {
+        status.className = "status-message";
+        status.textContent = waiting.length
+            ? `Nothing new to add yet. Waiting on Zak's part 2: ${waiting.map(s => s.name).join(", ")}.`
+            : "Every starter coin is on the list.";
+        return;
+    }
+    if (!confirm(`Add ${ready.length} starter coins, set to Just Me? Nobody else sees them until you switch each to Everyone.`)) return;
+    const btn = $("coins-starters");
+    btn.disabled = true;
+    status.className = "status-message";
+    const failed = [];
+    for (const [i, starter] of ready.entries()) {
+        status.textContent = `Adding ${starter.name} (${i + 1} of ${ready.length})…`;
+        try {
+            await httpsCallable(functions, "saveBadge")({
+                id: starter.id,
+                name: starter.name,
+                earnedLine: starter.earnedLine,
+                howToLine: starter.howToLine,
+                homeCardWords: "",
+                color: starter.color,
+                imagePath: "",
+                hidden: false,
+                side: starter.side,
+                liveFrom: null,
+                liveTo: null,
+                retired: false,
+                audience: `justMe:${auth.currentUser?.uid}`,
+                rule: starter.rule,
+            });
+        } catch (err) {
+            failed.push(`${starter.name} (${err.message || "didn't save"})`);
+        }
+    }
+    btn.disabled = false;
+    await loadCoins();
+    const added = ready.length - failed.length;
+    const parts = [`Added ${added} starter coin${added === 1 ? "" : "s"}, Just Me.`];
+    if (failed.length) parts.push(`Didn't save: ${failed.join("; ")}.`);
+    if (waiting.length) parts.push(`Waiting on Zak's part 2: ${waiting.map(s => `${s.name} (${s.waitingOn})`).join(", ")}.`);
+    status.className = `status-message ${failed.length ? "error" : "success"}`;
+    status.textContent = parts.join(" ");
+}
+
 // ---------- Wire up ----------
 
 function wire() {
@@ -636,6 +733,7 @@ function wire() {
 
     $("coins-new").addEventListener("click", () => openEditor(null));
     $("coins-refresh").addEventListener("click", loadCoins);
+    $("coins-starters").addEventListener("click", addStarters);
     $("coin-edit-close").addEventListener("click", () => { showView("list"); });
     els.save.addEventListener("click", () => {
         if (notReady()) return;
