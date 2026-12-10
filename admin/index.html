@@ -786,6 +786,44 @@
             .reach-top .btn-primary { min-height: 44px; }
             .note-row-actions button { min-height: 44px; }
         }
+        /* Coins (12/9): the list, the editor, and a coin drawn like the app's. */
+        .coin-row { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: #161616; border: 1px solid #222; border-radius: 12px; padding: 10px 14px; margin-bottom: 8px; cursor: pointer; font-weight: 400; color: #fff; }
+        .coin-row-text { flex: 1; min-width: 0; }
+        .coin-row-name { font-weight: 600; }
+        .coin-row-rule { color: #8e8e93; font-size: 13px; margin-top: 2px; }
+        .coin-row-count { color: #8e8e93; font-variant-numeric: tabular-nums; }
+        .coin-edit-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+        .coin-preview-card { position: sticky; top: 72px; }
+        .coin-preview { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 0; text-align: center; }
+        .coin-preview-name { font-size: 22px; font-weight: 700; }
+        .coin-preview-line { font-size: 15px; }
+        .coin-preview-howto { font-size: 13px; color: #8e8e93; }
+        .coin-levels { display: flex; gap: 6px; }
+        .coin-level { background: #222; color: #ccc; border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+        .coin-level.picked { background: #fff; color: #000; }
+        .coin-palette { display: flex; flex-wrap: wrap; gap: 10px; }
+        .coin-swatch { width: 32px; height: 32px; border-radius: 50%; padding: 0; border: 2px solid transparent; cursor: pointer; }
+        .coin-swatch.picked { border-color: #fff; box-shadow: 0 0 0 2px #000 inset; }
+        .coin-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .coin-window-yearly, .coin-window-range { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .coin-version-line { display: flex; gap: 10px; margin: 2px 0; }
+        .coin-version-label { color: #8e8e93; font-size: 12px; min-width: 72px; padding-top: 2px; }
+        .coin-wrap { perspective: 800px; flex-shrink: 0; }
+        .coin-wrap.flippable { cursor: pointer; }
+        .coin-flipper { position: relative; width: 100%; height: 100%; transition: transform 0.7s cubic-bezier(0.3, 1.3, 0.5, 1); transform-style: preserve-3d; }
+        .coin-flipper.flipped { transform: rotateY(180deg); }
+        .coin { position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; backface-visibility: hidden; box-shadow: 0 6px 16px rgba(0,0,0,0.5); }
+        .coin-back { transform: rotateY(180deg); }
+        .coin-face { width: 84%; height: 84%; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); }
+        .coin-glyph { width: 46%; height: 46%; fill: #fff; filter: drop-shadow(2px 3px 0 rgba(0,0,0,0.45)); }
+        .coin-back-face { flex-direction: column; gap: 6%; background: linear-gradient(135deg, #444, #777); color: #fff; font-weight: 800; letter-spacing: 0.06em; }
+        .coin-back-name { font-size: 11px; text-align: center; padding: 0 12%; }
+        .coin-back-date { font-size: 8px; opacity: 0.8; }
+        .coin-electrum { box-shadow: 0 6px 16px rgba(0,0,0,0.5), 0 0 18px rgba(235,245,255,0.35); }
+        @media (max-width: 760px) {
+            .coin-edit-grid { grid-template-columns: 1fr; }
+            .coin-preview-card { position: static; order: -1; }
+        }
     </style>
 </head>
 <body>
@@ -838,6 +876,7 @@
                 <button type="button" class="admin-tab" role="tab" data-tab="inbox">Inbox</button>
                 <button type="button" class="admin-tab" role="tab" data-tab="send">Reach People</button>
                 <button type="button" class="admin-tab" role="tab" data-tab="ladder">Ladder</button>
+                <button type="button" class="admin-tab" role="tab" data-tab="coins">Coins</button>
                 <button type="button" class="admin-tab" role="tab" data-tab="surge">Surge</button>
                 <button type="button" class="admin-tab" role="tab" data-tab="stats">Numbers</button>
                 <button type="button" class="admin-tab" role="tab" data-tab="marketing">Brand</button>
@@ -1298,6 +1337,111 @@
             </dialog>
             </div> <!-- /ladder panel -->
 
+            <div class="admin-panel" data-panel="coins" hidden>
+            <!-- Coins: every coin is made and run here (Stacy 12/9, full control).
+                 Owner only. coins.js. -->
+            <div class="coins-view" data-coins-view="list">
+                <div class="card surge-panel-card">
+                    <div class="reach-top">
+                        <h2>Coins</h2>
+                        <div style="display: flex; gap: 8px;">
+                            <button type="button" id="coins-refresh" class="btn-secondary">Refresh</button>
+                            <button type="button" id="coins-new" class="btn-primary">New Coin</button>
+                        </div>
+                    </div>
+                    <p class="surge-muted">How many people earned each coin shows here once Zak's coins part 2 is live.</p>
+                    <div id="coins-status" class="status-message"></div>
+                    <div id="coins-list"></div>
+                </div>
+            </div>
+            <div class="coins-view" data-coins-view="edit" hidden>
+                <div class="reach-bar">
+                    <button type="button" id="coin-edit-close" class="btn-secondary reach-close" aria-label="Close" title="Close">✕</button>
+                    <h2 id="coin-edit-title">New Coin</h2>
+                </div>
+                <div class="coin-edit-grid">
+                    <div class="card">
+                        <h3 class="surge-h3">Name and words</h3>
+                        <div class="form-row">
+                            <label for="coin-name">Name</label>
+                            <input type="text" id="coin-name" maxlength="40" placeholder="e.g. Orange Crush">
+                        </div>
+                        <div class="form-row">
+                            <label for="coin-meaning">What earning it means, in plain words</label>
+                            <textarea id="coin-meaning" maxlength="400" placeholder="e.g. Sent a zzzap the day after the Broncos won."></textarea>
+                        </div>
+                        <div class="form-row voice-row">
+                            <button type="button" id="coin-say-btn" class="btn-primary">Say It Like Zzzap</button>
+                        </div>
+                        <div id="coin-say-results" class="voice-results"></div>
+
+                        <h3 class="surge-h3">Look</h3>
+                        <div class="form-row">
+                            <label>Color</label>
+                            <div id="coin-palette" class="coin-palette"></div>
+                        </div>
+                        <p class="surge-muted">Its picture uploads here once Zak's part 2 is live. Until then the preview shows a bolt.</p>
+
+                        <h3 class="surge-h3">How it's earned</h3>
+                        <div class="note-audience">
+                            <label><input type="radio" name="coin-side" value="voting" checked> Voting</label>
+                            <label><input type="radio" name="coin-side" value="sending"> Sending</label>
+                        </div>
+                        <div class="form-row">
+                            <label for="coin-rule">Rule</label>
+                            <select id="coin-rule"></select>
+                        </div>
+                        <div id="coin-rule-settings"></div>
+                        <div class="form-row" style="display: flex; align-items: flex-start; gap: 10px;">
+                            <input type="checkbox" id="coin-hidden" style="margin-top: 4px; accent-color: #f5c518;">
+                            <label for="coin-hidden" style="margin-bottom: 0; cursor: pointer; flex: 1;">
+                                <strong style="color: #fff; font-size: 14px;">Hidden</strong>
+                                <span class="surge-muted" style="display: block;">Shows as a "?" until someone earns it.</span>
+                            </label>
+                        </div>
+
+                        <h3 class="surge-h3">When it shows</h3>
+                        <div class="coin-dates">
+                            <div class="form-row">
+                                <label for="coin-from">From (optional)</label>
+                                <input type="date" id="coin-from">
+                            </div>
+                            <div class="form-row">
+                                <label for="coin-to">Until (optional)</label>
+                                <input type="date" id="coin-to">
+                            </div>
+                        </div>
+
+                        <h3 class="surge-h3">Who sees it</h3>
+                        <div class="note-audience">
+                            <label><input type="radio" name="coin-audience" value="justMe" checked> Just me (try it on my phone first)</label>
+                            <label><input type="radio" name="coin-audience" value="everyone"> Everyone</label>
+                        </div>
+
+                        <div class="send-row note-buttons">
+                            <button type="button" id="coin-retire-btn" class="btn-secondary" hidden>Retire</button>
+                            <button type="button" id="coin-save-btn" class="btn-primary" disabled>Save</button>
+                        </div>
+                        <p id="coin-save-why" class="surge-muted"></p>
+                        <div id="coin-status" class="status-message"></div>
+                    </div>
+                    <div class="card coin-preview-card">
+                        <div id="coin-preview" class="coin-preview"></div>
+                    </div>
+                </div>
+            </div>
+            <dialog id="coin-retire" class="stats-dialog">
+                <div class="stats-dialog-inner">
+                    <h3 id="coin-retire-title"></h3>
+                    <p id="coin-retire-body" class="surge-muted"></p>
+                    <div class="send-row note-buttons">
+                        <button type="button" id="coin-retire-cancel" class="btn-secondary">Cancel</button>
+                        <button type="button" id="coin-retire-go" class="btn-danger">Retire</button>
+                    </div>
+                </div>
+            </dialog>
+            </div> <!-- /coins panel -->
+
             <div class="admin-panel" data-panel="stats" hidden>
             <!-- Stats: totals only, never names (stats.js). One exception:
                  Devices → "Each person", so old versions can be chased down. -->
@@ -1414,5 +1558,6 @@
     <script type="module" src="stats.js?v=14"></script>
     <script type="module" src="marketing.js?v=8"></script>
     <script type="module" src="ladder.js?v=6"></script>
+    <script type="module" src="coins.js?v=1"></script>
 </body>
 </html>
