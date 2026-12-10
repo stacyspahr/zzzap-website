@@ -333,6 +333,13 @@
       ]
     },
     {
+      "say": "Zzzap widget / Zzzap Votes Only widget",
+      "means": "Home Screen, StandBy and HomeView widgets: what's waiting for your vote and how your live zzzaps are going. Votes Only hides the questions, for a screen other people can see. In 1.2.1.",
+      "avoid": [
+        "Live Activity"
+      ]
+    },
+    {
       "say": "New Zzzap button",
       "means": "A button you add to Control Center, the Lock Screen, or the Action button. Tapping it opens Zzzap straight to New. In 1.2.",
       "avoid": [
