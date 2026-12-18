@@ -805,6 +805,10 @@
         .coin-sp-extra select { margin-bottom: 8px; }
         .coin-days { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
         .coin-picture-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .coin-art { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+        .coin-art-pick { background: #161616; border: 2px solid #222; border-radius: 14px; padding: 10px; width: 92px; height: 92px; }
+        .coin-art-pick.picked { border-color: #f5c518; }
+        .coin-art-pick img { width: 100%; height: 100%; object-fit: contain; }
         .coin-picture { width: 58%; height: 58%; object-fit: contain; }
         .coin-kind-counting { color: #E6DEB8; }
         .coin-kind-given { color: #E2A86B; }
@@ -1377,19 +1381,29 @@
                 </div>
                 <div class="coin-edit-grid">
                     <div class="card">
-                        <h3 class="surge-h3">Name and words</h3>
-                        <div class="form-row">
-                            <label for="coin-name">Name</label>
-                            <input type="text" id="coin-name" maxlength="40" placeholder="e.g. Orange Crush">
-                        </div>
+                        <h3 class="surge-h3">Describe it</h3>
                         <div class="form-row">
                             <label for="coin-meaning">What earning it means, in plain words</label>
                             <textarea id="coin-meaning" maxlength="400" placeholder="e.g. Sent a zzzap the day after the Broncos won."></textarea>
                         </div>
                         <div class="form-row voice-row">
-                            <button type="button" id="coin-say-btn" class="btn-primary">Say It Like Zzzap</button>
+                            <button type="button" id="coin-say-btn" class="btn-primary">Make It</button>
                         </div>
-                        <div id="coin-say-results" class="voice-results"></div>
+                        <p id="coin-make-status" class="surge-muted"></p>
+
+                        <div id="coin-made" hidden>
+                            <h3 class="surge-h3">Name</h3>
+                            <div id="coin-names" class="coin-levels"></div>
+                            <div class="form-row">
+                                <input type="text" id="coin-name" maxlength="40" placeholder="Pick one above, or type your own">
+                            </div>
+
+                            <h3 class="surge-h3">Words</h3>
+                            <div id="coin-say-results" class="voice-results"></div>
+
+                            <h3 class="surge-h3">Picture</h3>
+                            <div id="coin-art" class="coin-art"></div>
+                        </div>
 
                         <h3 class="surge-h3">How it's earned</h3>
                         <div class="form-row">
@@ -1577,6 +1591,6 @@
     <script type="module" src="stats.js?v=14"></script>
     <script type="module" src="marketing.js?v=8"></script>
     <script type="module" src="ladder.js?v=6"></script>
-    <script type="module" src="coins.js?v=11"></script>
+    <script type="module" src="coins.js?v=12"></script>
 </body>
 </html>

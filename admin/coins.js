@@ -194,7 +194,10 @@ let coins = [];          // { id, ...def } from config/badges/items
 let editing = null;      // the coin open in the editor, or {} for a new one
 let versions = [];       // Say It Like Zzzap versions for this name + meaning
 let chosen = null;       // the picked version
-let writtenFor = null;   // the name + meaning the versions were written for
+let writtenFor = null;   // the description the versions were written for
+let nameIdeas = [];      // Make It's name ideas
+let artOptions = [];     // Make It's drawn pictures (SVG text)
+let artPicked = -1;
 let previewLevel = "bronze";
 let loading = false;
 let stats = null;        // getCoinStats: totals per coin, never who
@@ -467,10 +470,18 @@ function openEditor(coin) {
     editing = coin ? { ...coin } : {};
     versions = [];
     chosen = editing.earnedLine ? { earnedLine: editing.earnedLine, howToLine: editing.howToLine || "", homeCardWords: editing.homeCardWords || "" } : null;
-    writtenFor = chosen ? meaningKey() : null;
+    nameIdeas = [];
+    artOptions = [];
+    artPicked = -1;
     previewLevel = "bronze";
     $("coin-edit-title").textContent = coin ? coin.name : "New Coin";
     fillForm();
+    // A saved coin is already made; a new one starts with just the description.
+    writtenFor = chosen ? meaningKey() : null;
+    $("coin-made").hidden = !coin;
+    $("coin-make-status").textContent = "";
+    renderNames();
+    renderArt();
     renderVersions();
     renderRuleSettings();
     renderPreview();
@@ -1013,8 +1024,10 @@ function readSteps() {
     return { steps };
 }
 
+/// The words follow the description, not the name, so picking another name
+/// keeps them.
 function meaningKey() {
-    return JSON.stringify([els.name.value.trim(), els.meaning.value.trim()]);
+    return els.meaning.value.trim();
 }
 
 // ---------- Say It Like Zzzap ----------
@@ -1026,7 +1039,7 @@ function renderVersions() {
         parts.push(versionRow(chosen, true));
     }
     for (const option of versions) parts.push(versionRow(option, chosen === option));
-    els.say.textContent = versions.length || chosen ? "Write It Again" : "Say It Like Zzzap";
+    els.say.textContent = versions.length || chosen ? "Make It Again" : "Make It";
     els.versions.replaceChildren(...parts);
 }
 
@@ -1051,40 +1064,123 @@ function versionRow(option, isChosen) {
     return row;
 }
 
-async function sayItLikeZzzap() {
-    const name = els.name.value.trim();
+/// Make It (Stacy, 12/18: "I just want to type a description and then it does
+/// the rest"): 3 names, 3 versions of the words, 3 pictures and a color, all
+/// in the Zzzap voice (rewriteInZzzapVoice, kinds "coin" + "coinArt").
+async function makeIt() {
     const draft = els.meaning.value.trim();
-    if (!name || !draft) {
-        els.versions.replaceChildren(el("p", "status-message error", "Type the coin's name and what earning it means first."));
-        return;
-    }
-    const key = meaningKey();
+    const status = $("coin-make-status");
+    if (!draft) { status.textContent = "Describe the coin first."; return; }
+    const call = httpsCallable(functions, "rewriteInZzzapVoice", { timeout: 120000 });
+    // The server wants a name to write for; the words never use it.
+    const workingName = els.name.value.trim() || "New Coin";
     els.say.disabled = true;
-    els.say.textContent = "Writing…";
+    els.say.textContent = "Making…";
+    status.textContent = "Writing names and words…";
     versions = [];
     chosen = null;
+    nameIdeas = [];
+    artOptions = [];
+    artPicked = -1;
+    $("coin-made").hidden = false;
+    renderNames();
+    renderArt();
+    els.versions.replaceChildren();
     renderButtons();
-    els.versions.replaceChildren(el("p", "surge-muted", "Writing 3 versions in the Zzzap voice…"));
     try {
-        const { data } = await httpsCallable(functions, "rewriteInZzzapVoice", { timeout: 120000 })({ kind: "coin", name, draft });
-        // Coins never ask a question (Stacy, 12/18). The voice guide says so;
-        // this drops any version that slipped one in anyway.
-        const all = data.options || [];
-        versions = all.filter(o => ![o.earnedLine, o.howToLine, o.homeCardWords].some(w => (w || "").includes("?")));
-        writtenFor = key;
-        renderVersions();
-        if (all.length && !versions.length) {
-            els.versions.replaceChildren(el("p", "status-message error", "All three asked a question. Tap Write It Again."));
+        // Coins never ask a question (Stacy, 12/18), and the server drops any
+        // version over its limits, so ask again until there are 3 (twice more at most).
+        const noQuestion = o => ![o.earnedLine, o.howToLine, o.homeCardWords].some(w => (w || "").includes("?"));
+        const names = [];
+        for (let tries = 0; tries < 3 && versions.length < 3; tries++) {
+            const { data } = await call({ kind: "coin", name: workingName, draft });
+            versions.push(...(data.options || []).filter(noQuestion));
+            names.push(...(data.names || []));
         }
+        versions = versions.slice(0, 3);
+        const seen = new Set([workingName.toLowerCase()]);
+        nameIdeas = names.filter(n => !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())).slice(0, 3);
+        writtenFor = meaningKey();
+        renderNames();
+        renderVersions();
+        if (!versions.length) els.versions.replaceChildren(el("p", "status-message error", "Couldn't get words that fit. Tap Make It Again."));
     } catch (err) {
-        els.versions.replaceChildren(el("p", "status-message error", serverNotReady(err)
-            ? "Say It Like Zzzap isn't switched on yet."
-            : err.message || "Couldn't write it. Try again."));
+        status.textContent = serverNotReady(err) ? "Make It isn't switched on yet." : err.message || "Couldn't write it. Try again.";
+        els.say.disabled = false;
+        renderVersions();
+        renderButtons();
+        return;
+    }
+    status.textContent = "Drawing pictures…";
+    try {
+        const { data } = await call({ kind: "coinArt", name: els.name.value.trim() || nameIdeas[0] || workingName, draft });
+        artOptions = data.pictures || [];
+        if (!editing.color && data.color && PALETTE.some(([, hex]) => hex.toLowerCase() === data.color.toLowerCase())) {
+            editing.color = PALETTE.find(([, hex]) => hex.toLowerCase() === data.color.toLowerCase())[1];
+            renderPalette();
+        }
+        renderArt();
+        status.textContent = "Pick a name, words and a picture.";
+    } catch (err) {
+        status.textContent = `Pick a name and words. The pictures didn't come through (${err.message || "try again"}); you can upload one under Look.`;
     } finally {
         els.say.disabled = false;
-        if (versions.length || chosen) els.say.textContent = "Write It Again";
-        else els.say.textContent = "Say It Like Zzzap";
+        renderVersions();
+        renderPreview();
         renderButtons();
+    }
+}
+
+/// The name ideas; tapping one fills the name (still editable).
+function renderNames() {
+    const box = $("coin-names");
+    const current = els.name.value.trim();
+    box.replaceChildren(...nameIdeas.map(name => button(name, `coin-level${name === current ? " picked" : ""}`, () => {
+        els.name.value = name;
+        $("coin-edit-title").textContent = name;
+        renderNames();
+        renderPreview();
+        renderButtons();
+    })));
+}
+
+/// The drawn pictures; picking one uploads it as the coin's picture.
+function renderArt() {
+    const box = $("coin-art");
+    if (!artOptions.length) {
+        box.replaceChildren(...(editing.imagePath ? [el("p", "surge-muted", "Its picture is set (see the coin). Make It draws new ones.")] : []));
+        return;
+    }
+    box.replaceChildren(...artOptions.map((svg, i) => {
+        const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+        const pick = el("button", `coin-art-pick${i === artPicked ? " picked" : ""}`);
+        pick.type = "button";
+        const img = el("img");
+        img.src = url;
+        img.alt = `Picture ${i + 1}`;
+        pick.append(img);
+        pick.addEventListener("click", () => pickArt(i, svg, url));
+        return pick;
+    }));
+}
+
+async function pickArt(i, svg, url) {
+    const status = $("coin-make-status");
+    artPicked = i;
+    renderArt();
+    status.textContent = "Saving the picture…";
+    try {
+        const base = editing.id || (els.name.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "coin");
+        const path = `coinImages/${base}-${Date.now()}.svg`;
+        await uploadBytes(ref(storage, path), new Blob([svg], { type: "image/svg+xml" }), { contentType: "image/svg+xml" });
+        pictureUrls.set(path, url);
+        editing.imagePath = path;
+        status.textContent = "Picture picked. Save to keep it.";
+        renderPicture();
+        renderPreview();
+        renderButtons();
+    } catch (err) {
+        status.textContent = err.code === "storage/unauthorized" ? "Only admins can save pictures." : (err.message || "Didn't save the picture. Try again.");
     }
 }
 
@@ -1107,7 +1203,7 @@ function renderPreview() {
         parts.push(levels);
     }
     parts.push(el("div", "coin-preview-name", name));
-    const line = chosen?.earnedLine || "Pick its words with Say It Like Zzzap.";
+    const line = chosen?.earnedLine || "Tap Make It and pick its words.";
     parts.push(el("div", "coin-preview-line", line));
     if (chosen?.howToLine) parts.push(el("div", "coin-preview-howto", `Before: ${chosen.howToLine}`));
     els.preview.replaceChildren(...parts);
@@ -1117,10 +1213,10 @@ function renderPreview() {
 
 /// Why Save is off, or null when it's ready.
 function notReady() {
-    if (!els.name.value.trim()) return "Give it a name.";
+    if (!els.name.value.trim()) return "Pick or type a name.";
     if (!editing.color) return "Pick its color.";
-    if (!chosen) return "Pick its words with Say It Like Zzzap.";
-    if (writtenFor !== meaningKey()) return "The name or meaning changed. Say It Like Zzzap again and pick one.";
+    if (!chosen) return "Tap Make It and pick its words.";
+    if (writtenFor !== meaningKey()) return "The description changed. Tap Make It again and pick one.";
     const rule = readRule();
     if (rule.error) return rule.error;
     if (kindForRule(rule.rule.type, rule.rule) === "counting") {
@@ -1471,9 +1567,9 @@ function wire() {
         }));
     els.rule.firstChild.value = "";
 
-    els.name.addEventListener("input", () => { renderPreview(); renderButtons(); });
+    els.name.addEventListener("input", () => { renderNames(); renderPreview(); renderButtons(); });
     els.meaning.addEventListener("input", renderButtons);
-    els.say.addEventListener("click", sayItLikeZzzap);
+    els.say.addEventListener("click", makeIt);
     els.rule.addEventListener("change", renderRuleSettings);
     [els.hidden, els.from, els.to, ...els.audience].forEach(input => input.addEventListener("change", renderButtons));
 
