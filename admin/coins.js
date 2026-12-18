@@ -16,7 +16,7 @@
 
 import { getApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
-import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
+import { getFirestore, collection, getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-functions.js";
 
 const app = getApp();
@@ -137,14 +137,36 @@ const STARTERS = [
     { id: "valentines", name: "Valentine's Day", color: "#DB294D", side: "sending",
       howToLine: "Send or vote on a zzzap on Valentine's Day.", earnedLine: "Love was in the air, and so was your zzzap.",
       rule: { type: "votedOrSentInWindow", settings: { side: "any", window: { type: "yearly", fromMonthDay: "02-14", toMonthDay: "02-14" } } } },
-    // Waiting on Zak's coins part 2: building-block rules (item 8) and Give.
-    { id: "calledIt", name: "Called It", waitingOn: "its rule" },
-    { id: "hasThoughts", name: "Has Thoughts", waitingOn: "its rule" },
-    { id: "boldPick", name: "Bold Pick", waitingOn: "its rule" },
-    { id: "nightOwl", name: "Night Owl", waitingOn: "its rule" },
-    { id: "photoFinish", name: "Photo Finish", waitingOn: "its rule" },
-    { id: "dayOne", name: "Day One", waitingOn: "Give" },
-    { id: "founder", name: "Founder", waitingOn: "Give" },
+    // Building blocks (Zak's part 2, item 8), live 12/10.
+    { id: "calledIt", name: "Called It", color: "#29B8B3", side: "voting",
+      howToLine: "Pick the winner 5 times in a row.", earnedLine: "Five winners in a row. Your people should just ask you.",
+      metric: "calledItStreak",
+      rule: { type: "compose", settings: { do: "vote", special: { pickedWinner: true }, howOften: { mode: "nInARow" } } } },
+    { id: "hasThoughts", name: "Has Thoughts", color: "#FA66A3", side: "voting",
+      howToLine: "Leave a comment on 10 zzzaps.", earnedLine: "Ten zzzaps, ten opinions. Keep them coming.",
+      metric: "commentCount",
+      rule: { type: "compose", settings: { do: "comment", special: {}, howOften: { mode: "nTimes" } } } },
+    { id: "boldPick", name: "Bold Pick", color: "#DB40BF", side: "voting", metal: "silver",
+      howToLine: "Be the only vote for your answer.", earnedLine: "The only vote for your answer, and you stood by it.",
+      rule: { type: "compose", settings: { do: "vote", special: { onlyVotedTheirAnswer: true }, howOften: { mode: "once" } } } },
+    { id: "nightOwl", name: "Night Owl", color: "#6B5CE6", side: "voting", metal: "bronze",
+      howToLine: "Vote after midnight.", earnedLine: "Past midnight and still answering. Your people are lucky.",
+      rule: { type: "compose", settings: { do: "vote", special: { afterMidnight: true }, howOften: { mode: "once" } } } },
+    { id: "photoFinish", name: "Photo Finish", color: "#40C7D9", side: "sending", metal: "electrum",
+      howToLine: "Send a photo zzzap that's won by one vote.", earnedLine: "A photo zzzap, won by a single vote.",
+      rule: { type: "compose", settings: { do: "photo", special: { wonByOne: true }, howOften: { mode: "once" } } } },
+    // Given with Give (12/10: Day One Silver, Founder Electrum, numbered, the
+    // back engraves the name). Face colors are placeholders: pick on the coin.
+    { id: "dayOne", name: "Day One", color: "#B38FF2", side: "voting", metal: "silver",
+      numbered: true, numberMode: "sequence", engravesName: true,
+      howToLine: "For the first people who helped test Zzzap.",
+      earnedLine: "You used Zzzap before it was ready and told us what was broken. It's better because of you. Thank you.",
+      rule: { type: "given", settings: {} } },
+    { id: "founder", name: "Founder", color: "#FF6B33", side: "voting", metal: "electrum",
+      numbered: true, numberMode: "shared", sharedNumber: 1, engravesName: true,
+      howToLine: "For the two people who started Zzzap.",
+      earnedLine: "You started Zzzap from a first idea. Every zzzap anyone sends began with you.",
+      rule: { type: "given", settings: {} } },
 ];
 
 // ---------- State ----------
@@ -386,6 +408,7 @@ function openEditor(coin) {
     renderButtons();
     $("coin-status").textContent = "";
     $("coin-status").className = "status-message";
+    renderGive();
     showView("edit");
 }
 
@@ -499,6 +522,7 @@ function renderRuleSettings() {
         fields.push(line);
         if (kind === "counting") fields.push(stepFields());
         else fields.push(metalField());
+        if (kind === "given") fields.push(numberFields());
     }
     els.ruleSettings.replaceChildren(...fields);
     // The metal row reads the date special, which is only on the page now.
@@ -541,6 +565,47 @@ function metalField() {
     }
     row.append(picks);
     return row;
+}
+
+/// Given coins: numbered in sign-up order (Day One) or everyone the same
+/// number (Founder No. 1), and whether the back engraves their name.
+function numberFields() {
+    const box = el("div", "coin-steps");
+    const check = (id, words, on) => {
+        const label = el("label", "coin-check");
+        const input = el("input");
+        input.type = "checkbox";
+        input.id = id;
+        input.checked = on;
+        input.addEventListener("change", () => { sync(); renderButtons(); });
+        label.append(input, document.createTextNode(` ${words}`));
+        return label;
+    };
+    const numbered = check("coin-numbered", "Numbered", editing.numbered === true);
+    const modes = el("div", "note-audience coin-sp-extra");
+    const shared = editing.numberMode === "shared";
+    for (const [v, words, on] of [["sequence", "In sign-up order (No. 1, 2, 3…)", !shared], ["shared", "Everyone gets the same number", shared]]) {
+        const label = el("label");
+        const radio = el("input");
+        radio.type = "radio";
+        radio.name = "coin-number-mode";
+        radio.value = v;
+        radio.checked = on;
+        radio.addEventListener("change", () => { sync(); renderButtons(); });
+        label.append(radio, document.createTextNode(` ${words}`));
+        modes.append(label);
+    }
+    const sharedNumber = numberField("coin-shared-number", "The number", editing.sharedNumber || 1);
+    sharedNumber.classList.add("coin-sp-extra");
+    const engraves = check("coin-engraves", "The back engraves their name", editing.engravesName === true);
+    const sync = () => {
+        const on = $("coin-numbered")?.checked;
+        modes.hidden = !on;
+        sharedNumber.hidden = !on || document.querySelector('input[name="coin-number-mode"]:checked')?.value !== "shared";
+    };
+    box.append(numbered, modes, sharedNumber, el("div"), engraves);
+    queueMicrotask(sync);
+    return box;
 }
 
 /// Build your own: what they do, what makes it special, how often.
@@ -906,7 +971,8 @@ async function sayItLikeZzzap() {
 // ---------- The live coin ----------
 
 function renderPreview() {
-    const counts = RULES[els.rule.value]?.counts;
+    const type = els.rule.value;
+    const counts = kindForRule(type, type === "compose" ? { settings: { howOften: savedHowOften() } } : null) === "counting";
     const level = counts ? previewLevel : oneMetal({ metal: editing.metal, rule: readRule().rule });
     const name = els.name.value.trim() || "New Coin";
     const parts = [coinView({ color: editing.color, level, name, size: 170, flippable: true })];
@@ -969,10 +1035,10 @@ function buildDef(overrides = {}) {
         audience,
         rule: readRule().rule,
         // Keep what this page doesn't edit yet, so a save never wipes it.
-        numbered: editing.numbered === true,
-        engravesName: editing.engravesName === true,
-        numberMode: editing.numberMode || "sequence",
-        sharedNumber: editing.sharedNumber || 1,
+        numbered: $("coin-numbered") ? $("coin-numbered").checked : editing.numbered === true,
+        engravesName: $("coin-engraves") ? $("coin-engraves").checked : editing.engravesName === true,
+        numberMode: document.querySelector('input[name="coin-number-mode"]:checked')?.value || editing.numberMode || "sequence",
+        sharedNumber: $("coin-shared-number") ? Math.max(1, Math.floor(Number($("coin-shared-number").value)) || 1) : (editing.sharedNumber || 1),
     };
     const kind = kindForRule(def.rule.type, def.rule);
     def.kind = kind;
@@ -998,6 +1064,7 @@ async function save(overrides, doneWords) {
         const { data } = await httpsCallable(functions, "saveBadge")(def);
         editing = { ...editing, ...def, id: data.id };
         $("coin-edit-title").textContent = editing.name;
+        renderGive();
         status.className = "status-message success";
         status.textContent = doneWords;
         renderButtons();
@@ -1021,6 +1088,104 @@ function askRetire() {
     $("coin-retire-go").textContent = bringingBack ? "Bring Back" : "Retire";
     $("coin-retire-go").className = bringingBack ? "btn-primary" : "btn-danger";
     $("coin-retire").showModal();
+}
+
+// ---------- Give, Take Back ----------
+
+/// Who a Give or Take Back goes to: all beta testers and/or picked people.
+let givePicked = new Map(); // uid -> name
+
+/// Shown under Save for a saved given coin (Day One, Founder). Owner only on
+/// the server (giveBadge / takeBackBadge). Each asks first with the head count.
+function renderGive() {
+    const box = $("coin-give");
+    givePicked = new Map();
+    if (!editing?.id || kindOf(editing) !== "given") { box.replaceChildren(); return; }
+    const parts = [el("h3", "surge-h3", "Give")];
+    const beta = el("label", "coin-check");
+    const betaBox = el("input");
+    betaBox.type = "checkbox";
+    betaBox.id = "coin-give-beta";
+    beta.append(betaBox, document.createTextNode(" All beta testers"));
+    const search = el("input");
+    search.type = "text";
+    search.placeholder = "Add people by name";
+    const results = el("div");
+    const chips = el("div", "coin-give-chips");
+    const renderChips = () => chips.replaceChildren(...[...givePicked].map(([uid, name]) => {
+        const chip = el("span", "surge-chip", name);
+        chip.append(button("✕", "note-chip-x", () => { givePicked.delete(uid); renderChips(); }));
+        return chip;
+    }));
+    let timer = null;
+    search.addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+            const text = search.value.trim().toLowerCase();
+            if (text.length < 2) { results.replaceChildren(); return; }
+            // Same prefix search as Notes (discoverable accounts only).
+            const snap = await getDocs(query(collection(db, "users"),
+                where("discoverable", "==", true),
+                where("displayNameLower", ">=", text),
+                where("displayNameLower", "<=", text + "\uf8ff"),
+                limit(8)));
+            results.replaceChildren(...snap.docs.filter(d => !givePicked.has(d.id)).map(d => {
+                const u = d.data();
+                const row = el("div", "surge-row");
+                const info = el("div", "surge-info");
+                info.append(el("div", "surge-name", u.displayName || "Unnamed"));
+                if (u.realName) info.append(el("div", "surge-meta", u.realName));
+                row.append(info, button("Add", "btn-secondary", () => {
+                    givePicked.set(d.id, u.displayName || "Unnamed");
+                    search.value = "";
+                    results.replaceChildren();
+                    renderChips();
+                }));
+                return row;
+            }));
+        }, 300);
+    });
+    const field = el("div", "form-row");
+    field.append(search);
+    const status = el("div", "status-message");
+    status.id = "coin-give-status";
+    const row = el("div", "send-row note-buttons");
+    row.append(button("Take Back", "btn-secondary", () => giveOrTake("take")),
+        button("Give", "btn-primary", () => giveOrTake("give")));
+    parts.push(beta, field, results, chips, row, status);
+    box.replaceChildren(...parts);
+}
+
+async function giveOrTake(which) {
+    const status = $("coin-give-status");
+    const payload = { badgeId: editing.id };
+    if ($("coin-give-beta").checked) payload.audience = "betaTesters";
+    if (givePicked.size) payload.uids = [...givePicked.keys()];
+    if (!payload.audience && !payload.uids) {
+        status.className = "status-message error";
+        status.textContent = "Pick All beta testers or add people.";
+        return;
+    }
+    const fn = httpsCallable(functions, which === "give" ? "giveBadge" : "takeBackBadge", { timeout: 120000 });
+    status.className = "status-message";
+    status.textContent = "Counting…";
+    try {
+        const { data: check } = await fn({ ...payload, dryRun: true });
+        const n = check.count || 0;
+        const ask = which === "give"
+            ? `Give ${editing.name} to ${n} ${n === 1 ? "person" : "people"}? Anyone who already has it is skipped.`
+            : `Take ${editing.name} back from ${n} ${n === 1 ? "person" : "people"}? Their number isn't reused.`;
+        if (!confirm(ask)) { status.textContent = ""; return; }
+        status.textContent = which === "give" ? "Giving…" : "Taking back…";
+        const { data } = await fn(payload);
+        status.className = "status-message success";
+        status.textContent = which === "give"
+            ? `Given to ${data.given} of ${data.count}${data.count - data.given ? ` (${data.count - data.given} already had it or can't get coins)` : ""}.`
+            : `Taken back from ${data.removed} of ${data.count}.`;
+    } catch (err) {
+        status.className = "status-message error";
+        status.textContent = serverNotReady(err) ? "Give isn't switched on yet." : err.message || "Didn't work. Try again.";
+    }
 }
 
 // ---------- Add Starter Coins ----------
@@ -1062,9 +1227,13 @@ async function addStarters() {
                 retired: false,
                 audience: `justMe:${auth.currentUser?.uid}`,
                 rule: starter.rule,
-                ...(RULES[starter.rule.type]?.counts
-                    ? { kind: "counting", metric: METRICS[starter.rule.type], levelSteps: PLANNED_STEPS[starter.id]?.steps || [1, 10, 25] }
-                    : { kind: "oneTime", metal: "bronze" }),
+                numbered: starter.numbered === true,
+                numberMode: starter.numberMode || "sequence",
+                sharedNumber: starter.sharedNumber || 1,
+                engravesName: starter.engravesName === true,
+                ...(kindForRule(starter.rule.type, starter.rule) === "counting"
+                    ? { kind: "counting", metric: starter.metric || METRICS[starter.rule.type], levelSteps: PLANNED_STEPS[starter.id]?.steps || [1, 10, 25] }
+                    : { kind: kindForRule(starter.rule.type, starter.rule), metal: starter.metal || "bronze" }),
             });
         } catch (err) {
             failed.push(`${starter.name} (${err.message || "didn't save"})`);
