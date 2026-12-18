@@ -805,6 +805,8 @@
         .coin-sp-extra select { margin-bottom: 8px; }
         .coin-days { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
         .coin-picture-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .coin-made-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .coin-redo { padding: 6px 12px; font-size: 13px; }
         .coin-art { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
         .coin-art-pick { background: #161616; border: 2px solid #222; border-radius: 14px; padding: 10px; width: 92px; height: 92px; }
         .coin-art-pick.picked { border-color: #f5c518; }
@@ -1394,16 +1396,16 @@
                         <p id="coin-make-status" class="surge-muted"></p>
 
                         <div id="coin-made" hidden>
-                            <h3 class="surge-h3">Name</h3>
+                            <div class="coin-made-head"><h3 class="surge-h3">Name</h3><button type="button" id="coin-redo-names" class="btn-secondary coin-redo">New Names</button></div>
                             <div id="coin-names" class="coin-levels"></div>
                             <div class="form-row">
                                 <input type="text" id="coin-name" maxlength="40" placeholder="Pick one above, or type your own">
                             </div>
 
-                            <h3 class="surge-h3">Words</h3>
+                            <div class="coin-made-head"><h3 class="surge-h3">Words</h3><button type="button" id="coin-redo-words" class="btn-secondary coin-redo">Rewrite</button></div>
                             <div id="coin-say-results" class="voice-results"></div>
 
-                            <h3 class="surge-h3">Picture</h3>
+                            <div class="coin-made-head"><h3 class="surge-h3">Picture</h3><button type="button" id="coin-redo-art" class="btn-secondary coin-redo">Redraw</button></div>
                             <div id="coin-art" class="coin-art"></div>
                         </div>
 
@@ -1411,6 +1413,10 @@
                         <div class="form-row">
                             <label for="coin-rule">Rule</label>
                             <select id="coin-rule"></select>
+                        </div>
+                        <div class="coin-made-head" id="coin-rule-suggest-row" hidden>
+                            <p id="coin-rule-why" class="surge-muted"></p>
+                            <button type="button" id="coin-redo-rule" class="btn-secondary coin-redo">Suggest Again</button>
                         </div>
                         <div id="coin-rule-settings"></div>
 
@@ -1593,6 +1599,6 @@
     <script type="module" src="stats.js?v=14"></script>
     <script type="module" src="marketing.js?v=8"></script>
     <script type="module" src="ladder.js?v=6"></script>
-    <script type="module" src="coins.js?v=12"></script>
+    <script type="module" src="coins.js?v=13"></script>
 </body>
 </html>

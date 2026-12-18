@@ -480,6 +480,8 @@ function openEditor(coin) {
     writtenFor = chosen ? meaningKey() : null;
     $("coin-made").hidden = !coin;
     $("coin-make-status").textContent = "";
+    $("coin-rule-suggest-row").hidden = true;
+    $("coin-rule-why").textContent = "";
     renderNames();
     renderArt();
     renderVersions();
@@ -1064,69 +1066,139 @@ function versionRow(option, isChosen) {
     return row;
 }
 
-/// Make It (Stacy, 12/18: "I just want to type a description and then it does
-/// the rest"): 3 names, 3 versions of the words, 3 pictures and a color, all
-/// in the Zzzap voice (rewriteInZzzapVoice, kinds "coin" + "coinArt").
+/// Zak's 12/18 server change (BACKLOG Zak's list MS): rule suggestions and no
+/// stand-in name. Flip to true once he says it's deployed; until then the live
+/// server doesn't know "coinSuggest" (it would fall through to a note).
+const MAKE_IT_SERVER_1218 = false;
+
+function voiceCall() {
+    return httpsCallable(functions, "rewriteInZzzapVoice", { timeout: 120000 });
+}
+
+/// The name to send: what's typed, else nothing (or a stand-in on the old server).
+function nameToSend() {
+    return els.name.value.trim() || (MAKE_IT_SERVER_1218 ? "" : "New Coin");
+}
+
+/// Make It (Stacy, 12/18: "type a description and then it does the rest; I
+/// approve it, or a button to redo any option"): names, words, pictures, a
+/// color, and (once Zak deploys) how it's earned. Each part has its own redo.
 async function makeIt() {
     const draft = els.meaning.value.trim();
     const status = $("coin-make-status");
     if (!draft) { status.textContent = "Describe the coin first."; return; }
-    const call = httpsCallable(functions, "rewriteInZzzapVoice", { timeout: 120000 });
-    // The server wants a name to write for; the words never use it.
-    const workingName = els.name.value.trim() || "New Coin";
     els.say.disabled = true;
     els.say.textContent = "Making…";
-    status.textContent = "Writing names and words…";
-    versions = [];
+    $("coin-made").hidden = false;
     chosen = null;
-    nameIdeas = [];
     artOptions = [];
     artPicked = -1;
-    $("coin-made").hidden = false;
-    renderNames();
     renderArt();
-    els.versions.replaceChildren();
+    const ok = await makeWords({ names: true, words: true });
+    if (ok) {
+        status.textContent = MAKE_IT_SERVER_1218 ? "Drawing pictures and picking a rule…" : "Drawing pictures…";
+        await Promise.all([makeArt(), MAKE_IT_SERVER_1218 ? suggestRule() : null]);
+        if (!status.textContent.includes("didn't")) status.textContent = "Look it over. Change anything, or tap a button to try that part again.";
+    }
+    els.say.disabled = false;
+    renderVersions();
+    renderPreview();
     renderButtons();
+}
+
+/// Names and/or words. Coins never ask a question (Stacy, 12/18), and the
+/// server drops any version over its limits, so ask again until there are 3.
+async function makeWords({ names, words }) {
+    const draft = els.meaning.value.trim();
+    const status = $("coin-make-status");
+    if (!draft) { status.textContent = "Describe the coin first."; return false; }
+    status.textContent = words ? "Writing names and words…" : "Thinking of names…";
+    const name = nameToSend();
+    const noQuestion = o => ![o.earnedLine, o.howToLine, o.homeCardWords].some(w => (w || "").includes("?"));
+    const got = [];
+    const ideas = [];
     try {
-        // Coins never ask a question (Stacy, 12/18), and the server drops any
-        // version over its limits, so ask again until there are 3 (twice more at most).
-        const noQuestion = o => ![o.earnedLine, o.howToLine, o.homeCardWords].some(w => (w || "").includes("?"));
-        const names = [];
-        for (let tries = 0; tries < 3 && versions.length < 3; tries++) {
-            const { data } = await call({ kind: "coin", name: workingName, draft });
-            versions.push(...(data.options || []).filter(noQuestion));
-            names.push(...(data.names || []));
+        for (let tries = 0; tries < 3; tries++) {
+            const { data } = await voiceCall()({ kind: "coin", ...(name ? { name } : {}), draft });
+            got.push(...(data.options || []).filter(noQuestion));
+            ideas.push(...(data.names || []));
+            if (!words || got.length >= 3) break;
         }
-        versions = versions.slice(0, 3);
-        const seen = new Set([workingName.toLowerCase()]);
-        nameIdeas = names.filter(n => !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())).slice(0, 3);
-        writtenFor = meaningKey();
-        renderNames();
-        renderVersions();
-        if (!versions.length) els.versions.replaceChildren(el("p", "status-message error", "Couldn't get words that fit. Tap Make It Again."));
     } catch (err) {
         status.textContent = serverNotReady(err) ? "Make It isn't switched on yet." : err.message || "Couldn't write it. Try again.";
-        els.say.disabled = false;
-        renderVersions();
-        renderButtons();
-        return;
+        return false;
     }
-    status.textContent = "Drawing pictures…";
-    try {
-        const { data } = await call({ kind: "coinArt", name: els.name.value.trim() || nameIdeas[0] || workingName, draft });
-        artOptions = data.pictures || [];
-        if (!editing.color && data.color && PALETTE.some(([, hex]) => hex.toLowerCase() === data.color.toLowerCase())) {
-            editing.color = PALETTE.find(([, hex]) => hex.toLowerCase() === data.color.toLowerCase())[1];
-            renderPalette();
-        }
-        renderArt();
-        status.textContent = "Pick a name, words and a picture.";
-    } catch (err) {
-        status.textContent = `Pick a name and words. The pictures didn't come through (${err.message || "try again"}); you can upload one under Look.`;
-    } finally {
-        els.say.disabled = false;
+    if (names) {
+        const seen = new Set(["new coin", els.name.value.trim().toLowerCase()]);
+        nameIdeas = ideas.filter(n => !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())).slice(0, 3);
+        renderNames();
+    }
+    if (words) {
+        versions = got.slice(0, 3);
+        chosen = null;
+        writtenFor = meaningKey();
         renderVersions();
-        renderPreview();
+        if (!versions.length) els.versions.replaceChildren(el("p", "status-message error", "Couldn't get words that fit. Tap Rewrite."));
+    }
+    status.textContent = "";
+    return true;
+}
+
+async function makeArt() {
+    const draft = els.meaning.value.trim();
+    const status = $("coin-make-status");
+    if (!draft) { status.textContent = "Describe the coin first."; return; }
+    const btn = $("coin-redo-art");
+    btn.disabled = true;
+    try {
+        const name = els.name.value.trim() || nameIdeas[0] || nameToSend();
+        const { data } = await voiceCall()({ kind: "coinArt", ...(name ? { name } : {}), draft });
+        artOptions = data.pictures || [];
+        artPicked = -1;
+        const match = PALETTE.find(([, hex]) => hex.toLowerCase() === String(data.color || "").toLowerCase());
+        if (match && !editing.color) { editing.color = match[1]; renderPalette(); renderPreview(); }
+        renderArt();
+    } catch (err) {
+        status.textContent = `The pictures didn't come through (${err.message || "try again"}). Tap Redraw, or upload one under Look.`;
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+/// How it's earned, suggested from the description (Zak's list MS): the rule
+/// and its settings, level steps or metal, and a color. Fills the form; every
+/// field stays editable.
+async function suggestRule() {
+    const draft = els.meaning.value.trim();
+    const why = $("coin-rule-why");
+    if (!draft) return;
+    const btn = $("coin-redo-rule");
+    btn.disabled = true;
+    why.textContent = "Picking a rule…";
+    try {
+        const name = els.name.value.trim();
+        const { data } = await voiceCall()({ kind: "coinSuggest", ...(name ? { name } : {}), draft });
+        const rule = data.rule;
+        // A one-time date range comes back as dates; save them as this
+        // computer's day bounds, like the date pickers do.
+        const w = rule?.settings?.special?.dateWindow?.window;
+        if (w?.type === "range") {
+            rule.settings.special.dateWindow.window = { type: "range",
+                fromMs: fromLocalInput(w.fromDate, false), toMs: fromLocalInput(w.toDate, true) };
+        }
+        editing.rule = rule;
+        if (data.levelSteps) editing.levelSteps = data.levelSteps;
+        if (data.metric) editing.metric = data.metric;
+        if (data.metal) editing.metal = data.metal;
+        if (data.color) { editing.color = data.color; renderPalette(); }
+        els.rule.value = rule.type;
+        renderRuleSettings();
+        why.textContent = data.why || "";
+    } catch (err) {
+        why.textContent = `Couldn't suggest a rule (${err.message || "try again"}). Pick one above.`;
+    } finally {
+        btn.disabled = false;
+        $("coin-rule-suggest-row").hidden = false;
         renderButtons();
     }
 }
@@ -1570,6 +1642,10 @@ function wire() {
     els.name.addEventListener("input", () => { renderNames(); renderPreview(); renderButtons(); });
     els.meaning.addEventListener("input", renderButtons);
     els.say.addEventListener("click", makeIt);
+    $("coin-redo-names").addEventListener("click", () => makeWords({ names: true, words: false }));
+    $("coin-redo-words").addEventListener("click", () => makeWords({ names: false, words: true }).then(() => { renderPreview(); renderButtons(); }));
+    $("coin-redo-art").addEventListener("click", makeArt);
+    $("coin-redo-rule").addEventListener("click", suggestRule);
     els.rule.addEventListener("change", renderRuleSettings);
     [els.hidden, els.from, els.to, ...els.audience].forEach(input => input.addEventListener("change", renderButtons));
 
