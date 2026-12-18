@@ -1067,9 +1067,15 @@ async function sayItLikeZzzap() {
     els.versions.replaceChildren(el("p", "surge-muted", "Writing 3 versions in the Zzzap voice…"));
     try {
         const { data } = await httpsCallable(functions, "rewriteInZzzapVoice", { timeout: 120000 })({ kind: "coin", name, draft });
-        versions = data.options || [];
+        // Coins never ask a question (Stacy, 12/18). The voice guide says so;
+        // this drops any version that slipped one in anyway.
+        const all = data.options || [];
+        versions = all.filter(o => ![o.earnedLine, o.howToLine, o.homeCardWords].some(w => (w || "").includes("?")));
         writtenFor = key;
         renderVersions();
+        if (all.length && !versions.length) {
+            els.versions.replaceChildren(el("p", "status-message error", "All three asked a question. Tap Write It Again."));
+        }
     } catch (err) {
         els.versions.replaceChildren(el("p", "status-message error", serverNotReady(err)
             ? "Say It Like Zzzap isn't switched on yet."
