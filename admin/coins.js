@@ -18,11 +18,13 @@ import { getApp } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-app.
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-auth.js";
 import { getFirestore, collection, getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-functions.js";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-storage.js";
 
 const app = getApp();
 const auth = getAuth(app);
 const db = getFirestore(app);
 const functions = getFunctions(app);
+const storage = getStorage(app);
 const $ = id => document.getElementById(id);
 
 // ---------- What the server knows ----------
@@ -179,6 +181,20 @@ let writtenFor = null;   // the name + meaning the versions were written for
 let previewLevel = "bronze";
 let loading = false;
 let stats = null;        // getCoinStats: totals per coin, never who
+const pictureUrls = new Map(); // imagePath -> download URL
+
+/// The picture's URL for a saved path, fetched once.
+async function pictureUrl(path) {
+    if (!path) return null;
+    if (pictureUrls.has(path)) return pictureUrls.get(path);
+    try {
+        const url = await getDownloadURL(ref(storage, path));
+        pictureUrls.set(path, url);
+        return url;
+    } catch {
+        return null;
+    }
+}
 
 // ---------- Small helpers ----------
 
@@ -302,7 +318,7 @@ function toMs(value) {
 
 /// A coin: rim in its material, face in its color, a bolt for now (pictures
 /// upload after part 2). Tap it to flip to the back. `size` in px.
-function coinView({ color, level, name, size = 160, flippable = false }) {
+function coinView({ color, level, name, size = 160, flippable = false, picture = null }) {
     const rim = RIMS[level] || RIMS.gunmetal;
     const face = color || "#666666";
     const wrap = el("div", "coin-wrap");
@@ -313,7 +329,14 @@ function coinView({ color, level, name, size = 160, flippable = false }) {
     front.style.background = metal;
     const inner = el("div", "coin-face");
     inner.style.background = `linear-gradient(135deg, color-mix(in srgb, ${face} 65%, black), color-mix(in srgb, ${face} 90%, white))`;
-    inner.innerHTML = `<svg viewBox="0 0 24 24" class="coin-glyph" aria-hidden="true"><path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5L13.5 2Z"/></svg>`;
+    if (picture) {
+        const img = el("img", "coin-picture");
+        img.src = picture;
+        img.alt = "";
+        inner.append(img);
+    } else {
+        inner.innerHTML = `<svg viewBox="0 0 24 24" class="coin-glyph" aria-hidden="true"><path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.5L13.5 2Z"/></svg>`;
+    }
     front.append(inner);
     const back = el("div", `coin coin-back coin-${level}`);
     back.style.background = front.style.background;
@@ -389,7 +412,12 @@ function coinRow(coin) {
     const row = el("button", "coin-row");
     row.type = "button";
     const kind = kindOf(coin);
-    row.append(coinView({ color: coin.color, level: kind === "counting" ? "electrum" : oneMetal(coin), name: coin.name, size: 44 }));
+    const small = coinView({ color: coin.color, level: kind === "counting" ? "electrum" : oneMetal(coin), name: coin.name, size: 44,
+        picture: pictureUrls.get(coin.imagePath) || null });
+    row.append(small);
+    if (coin.imagePath && !pictureUrls.has(coin.imagePath)) {
+        pictureUrl(coin.imagePath).then(url => { if (url) small.replaceWith(coinView({ color: coin.color, level: kind === "counting" ? "electrum" : oneMetal(coin), name: coin.name, size: 44, picture: url })); });
+    }
     const text = el("div", "coin-row-text");
     const detail = el("div", "coin-row-rule");
     detail.append(el("span", `coin-kind coin-kind-${kind}`, KIND_WORDS[kind][0]),
@@ -427,6 +455,7 @@ function openEditor(coin) {
     $("coin-status").textContent = "";
     $("coin-status").className = "status-message";
     renderGive();
+    renderPicture();
     showView("edit");
 }
 
@@ -993,7 +1022,7 @@ function renderPreview() {
     const counts = kindForRule(type, type === "compose" ? { settings: { howOften: savedHowOften() } } : null) === "counting";
     const level = counts ? previewLevel : oneMetal({ metal: editing.metal, rule: readRule().rule });
     const name = els.name.value.trim() || "New Coin";
-    const parts = [coinView({ color: editing.color, level, name, size: 170, flippable: true })];
+    const parts = [coinView({ color: editing.color, level, name, size: 170, flippable: true, picture: pictureUrls.get(editing.imagePath) || null })];
     if (counts) {
         const levels = el("div", "coin-levels");
         for (const [key, words] of LEVELS) {
@@ -1108,6 +1137,58 @@ function askRetire() {
     $("coin-retire").showModal();
 }
 
+// ---------- Picture ----------
+
+/// Upload a picture (SVG or PNG, square, drawn white on clear so the coin's
+/// color shows through, like the starter set in coins/). Saved with the coin.
+function renderPicture() {
+    const box = $("coin-picture");
+    const input = el("input");
+    input.type = "file";
+    input.accept = "image/svg+xml,image/png";
+    input.hidden = true;
+    const status = el("span", "surge-muted");
+    const pick = button(editing.imagePath ? "Change Picture" : "Upload Picture", "btn-secondary", () => input.click());
+    const parts = [input, pick];
+    if (editing.imagePath) {
+        parts.push(button("Use the Bolt", "btn-secondary", () => {
+            editing.imagePath = "";
+            renderPicture();
+            renderPreview();
+            renderButtons();
+        }));
+    }
+    parts.push(status);
+    input.addEventListener("change", async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        if (!/^image\/(svg\+xml|png)$/.test(file.type)) { status.textContent = "SVG or PNG only."; return; }
+        if (file.size > 500 * 1024) { status.textContent = "Keep it under 500 KB."; return; }
+        status.textContent = "Uploading…";
+        pick.disabled = true;
+        try {
+            const ext = file.type === "image/png" ? "png" : "svg";
+            const base = (editing.id || els.name.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "coin");
+            const path = `coinImages/${base}-${Date.now()}.${ext}`;
+            await uploadBytes(ref(storage, path), file, { contentType: file.type });
+            await pictureUrl(path);
+            editing.imagePath = path;
+            renderPicture();
+            $("coin-picture").querySelector("span").textContent = "Uploaded. Save to keep it.";
+            renderPreview();
+            renderButtons();
+        } catch (err) {
+            status.textContent = err.code === "storage/unauthorized" ? "Only admins can upload pictures." : (err.message || "Didn't upload. Try again.");
+            pick.disabled = false;
+        }
+    });
+    const row = el("div", "coin-picture-row");
+    row.append(...parts);
+    box.replaceChildren(row);
+    // An existing picture loads into the preview once its URL is known.
+    if (editing.imagePath && !pictureUrls.has(editing.imagePath)) pictureUrl(editing.imagePath).then(renderPreview);
+}
+
 // ---------- Give, Take Back ----------
 
 /// Who a Give or Take Back goes to: all beta testers and/or picked people.
@@ -1208,63 +1289,83 @@ async function giveOrTake(which) {
 
 // ---------- Add Starter Coins ----------
 
-/// Saves every starter coin the server can take that isn't on the list yet,
-/// Just Me. Safe to press again: coins already added are skipped.
+/// Adds every starter coin not on the list yet (Just Me), and fixes the ones
+/// already added: level-up coins saved before levels existed get their kind
+/// and steps, and any starter with no picture gets its drawn one (coins/,
+/// copied to admin/coin-pictures). Words, colors and who sees it are kept.
+/// Safe to press again.
 async function addStarters() {
     const status = $("coins-status");
-    const have = new Set(coins.map(c => c.id));
-    const ready = STARTERS.filter(s => s.rule && !have.has(s.id));
-    const waiting = STARTERS.filter(s => !s.rule && !have.has(s.id));
-    if (!ready.length) {
+    const byId = new Map(coins.map(c => [c.id, c]));
+    const toAdd = STARTERS.filter(s => !byId.has(s.id));
+    const toFix = STARTERS.filter(s => {
+        const c = byId.get(s.id);
+        if (!c) return false;
+        const counting = kindForRule(s.rule.type, s.rule) === "counting";
+        const levelsWrong = counting && (c.kind !== "counting" || !(Array.isArray(c.levelSteps) && c.levelSteps.length === 3));
+        return levelsWrong || !c.imagePath;
+    });
+    if (!toAdd.length && !toFix.length) {
         status.className = "status-message";
-        status.textContent = waiting.length
-            ? `Nothing new to add yet. Waiting on Zak's part 2: ${waiting.map(s => s.name).join(", ")}.`
-            : "Every starter coin is on the list.";
+        status.textContent = "Every starter coin is on the list, with its levels and picture.";
         return;
     }
-    if (!confirm(`Add ${ready.length} starter coins, set to Just Me? Nobody else sees them until you switch each to Everyone.`)) return;
+    const ask = [toAdd.length ? `add ${toAdd.length} (Just Me)` : "", toFix.length ? `fix ${toFix.length} already added (levels, pictures)` : ""]
+        .filter(Boolean).join(" and ");
+    if (!confirm(`Starter coins: ${ask}? Words, colors and who sees them stay as they are.`)) return;
     const btn = $("coins-starters");
     btn.disabled = true;
     status.className = "status-message";
     const failed = [];
-    for (const [i, starter] of ready.entries()) {
-        status.textContent = `Adding ${starter.name} (${i + 1} of ${ready.length})…`;
+    const all = [...toAdd, ...toFix];
+    for (const [i, starter] of all.entries()) {
+        const saved = byId.get(starter.id);
+        status.textContent = `${saved ? "Fixing" : "Adding"} ${starter.name} (${i + 1} of ${all.length})…`;
         try {
-            await httpsCallable(functions, "saveBadge")({
-                id: starter.id,
-                name: starter.name,
-                earnedLine: starter.earnedLine,
-                howToLine: starter.howToLine,
-                homeCardWords: "",
-                color: starter.color,
-                imagePath: "",
-                hidden: false,
-                side: starter.side,
-                liveFrom: null,
-                liveTo: null,
-                retired: false,
-                audience: `justMe:${auth.currentUser?.uid}`,
-                rule: starter.rule,
-                numbered: starter.numbered === true,
-                numberMode: starter.numberMode || "sequence",
-                sharedNumber: starter.sharedNumber || 1,
-                engravesName: starter.engravesName === true,
-                ...(kindForRule(starter.rule.type, starter.rule) === "counting"
-                    ? { kind: "counting", metric: starter.metric || METRICS[starter.rule.type], levelSteps: PLANNED_STEPS[starter.id]?.steps || [1, 10, 25] }
-                    : { kind: kindForRule(starter.rule.type, starter.rule), metal: starter.metal || "bronze" }),
-            });
+            let imagePath = saved?.imagePath || "";
+            if (!imagePath) imagePath = await uploadStarterPicture(starter.id);
+            const counting = kindForRule(starter.rule.type, starter.rule) === "counting";
+            const base = saved ? {
+                name: saved.name, earnedLine: saved.earnedLine || "", howToLine: saved.howToLine || "",
+                homeCardWords: saved.homeCardWords || "", color: saved.color || starter.color,
+                hidden: saved.hidden === true, side: saved.side || starter.side,
+                liveFrom: saved.liveFrom ?? null, liveTo: saved.liveTo ?? null, retired: saved.retired === true,
+                audience: saved.audience || `justMe:${auth.currentUser?.uid}`, rule: saved.rule || starter.rule,
+                numbered: saved.numbered === true, numberMode: saved.numberMode || "sequence",
+                sharedNumber: saved.sharedNumber || 1, engravesName: saved.engravesName === true,
+            } : {
+                name: starter.name, earnedLine: starter.earnedLine, howToLine: starter.howToLine,
+                homeCardWords: "", color: starter.color, hidden: false, side: starter.side,
+                liveFrom: null, liveTo: null, retired: false, audience: `justMe:${auth.currentUser?.uid}`,
+                rule: starter.rule, numbered: starter.numbered === true, numberMode: starter.numberMode || "sequence",
+                sharedNumber: starter.sharedNumber || 1, engravesName: starter.engravesName === true,
+            };
+            const levels = counting
+                ? { kind: "counting", metric: starter.metric || METRICS[starter.rule.type],
+                    levelSteps: (Array.isArray(saved?.levelSteps) && saved.levelSteps.length === 3) ? saved.levelSteps : (PLANNED_STEPS[starter.id]?.steps || [1, 10, 25]) }
+                : { kind: kindForRule(starter.rule.type, starter.rule), metal: saved?.metal || starter.metal || "bronze" };
+            await httpsCallable(functions, "saveBadge")({ id: starter.id, ...base, imagePath, ...levels });
         } catch (err) {
             failed.push(`${starter.name} (${err.message || "didn't save"})`);
         }
     }
     btn.disabled = false;
     await loadCoins();
-    const added = ready.length - failed.length;
-    const parts = [`Added ${added} starter coin${added === 1 ? "" : "s"}, Just Me.`];
+    const done = all.length - failed.length;
+    const parts = [`Done: ${done} of ${all.length}.`];
     if (failed.length) parts.push(`Didn't save: ${failed.join("; ")}.`);
-    if (waiting.length) parts.push(`Waiting on Zak's part 2: ${waiting.map(s => `${s.name} (${s.waitingOn})`).join(", ")}.`);
     status.className = `status-message ${failed.length ? "error" : "success"}`;
     status.textContent = parts.join(" ");
+}
+
+/// Uploads a starter's drawn picture and returns its Storage path ("" if none).
+async function uploadStarterPicture(id) {
+    const res = await fetch(`coin-pictures/${id}.svg`);
+    if (!res.ok) return "";
+    const blob = await res.blob();
+    const path = `coinImages/${id}-${Date.now()}.svg`;
+    await uploadBytes(ref(storage, path), blob, { contentType: "image/svg+xml" });
+    return path;
 }
 
 // ---------- Wire up ----------
