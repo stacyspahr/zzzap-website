@@ -178,6 +178,7 @@ let chosen = null;       // the picked version
 let writtenFor = null;   // the name + meaning the versions were written for
 let previewLevel = "bronze";
 let loading = false;
+let stats = null;        // getCoinStats: totals per coin, never who
 
 // ---------- Small helpers ----------
 
@@ -344,10 +345,23 @@ async function loadCoins() {
             return { id: d.id, ...data, liveFrom: toMs(data.liveFrom), liveTo: toMs(data.liveTo) };
         });
         renderList();
+        loadStats();
     } catch (err) {
         $("coins-list").replaceChildren(el("p", "status-message error", `Couldn't load the coins: ${err.message}`));
     } finally {
         loading = false;
+    }
+}
+
+/// How many people have each coin (Zak's getCoinStats). Best-effort: the list
+/// shows "—" until it answers.
+async function loadStats() {
+    try {
+        const { data } = await httpsCallable(functions, "getCoinStats", { timeout: 120000 })({});
+        stats = data;
+        renderList();
+    } catch {
+        // Not switched on, or not the owner: keep the dashes.
     }
 }
 
@@ -384,8 +398,12 @@ function coinRow(coin) {
     const steps = kind === "counting" ? stepsWords(coin) : null;
     if (steps) text.append(el("div", "coin-row-rule", steps));
     row.append(text);
-    // Earned totals come from getCoinStats (Zak's part 2).
-    row.append(el("div", "coin-row-count", "—"));
+    // How many have it, and how many show it on their profile.
+    const st = stats?.coins?.[coin.id];
+    const count = el("div", "coin-row-count", stats ? String(st?.total || 0) : "—");
+    if (st) count.title = `${st.total} have it · ${st.showing} show it` +
+        (kind === "counting" ? ` · Bronze ${st.levels[1]} · Silver ${st.levels[2]} · Electrum ${st.levels[3]}` : "");
+    row.append(count);
     row.addEventListener("click", () => openEditor(coin));
     return row;
 }
