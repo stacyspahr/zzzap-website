@@ -844,7 +844,7 @@ function specialExtra(key, value) {
         });
         const whose = el("div", "note-audience");
         const local = w.local !== false;
-        for (const [v, words, on] of [["local", "Their own time", local], ["global", "Everyone at once", !local]]) {
+        for (const [v, words, on] of [["local", "Each person's own clock", local], ["global", "One moment for everyone", !local]]) {
             const label = el("label");
             const radio = el("input");
             radio.type = "radio";
@@ -857,7 +857,7 @@ function specialExtra(key, value) {
         const zone = el("select");
         zone.id = "coin-sp-zone";
         for (const [v, words] of ZONES) {
-            const option = el("option", "", `${words} time`);
+            const option = el("option", "", `${words} time (the clock it follows)`);
             option.value = v;
             option.selected = (w.tz || "America/Los_Angeles") === v;
             zone.append(option);
