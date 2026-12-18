@@ -32,6 +32,10 @@ const $ = id => document.getElementById(id);
 /// The earning rules in functions/badges.js, in plain words. `settings` lists
 /// what each one asks for. `counts` = a counting coin (it has levels).
 const RULES = {
+    // Building blocks (Zak's part 2, item 8): what they do + what makes it
+    // special. Once only until Zak's general counting is live (WS, 12/17).
+    compose: { name: "Build your own", like: "anything new", settings: ["compose"] },
+    given: { name: "Handed out with Give", like: "Day One", settings: [], given: true },
     votedWithinSeconds: { name: "Votes in the last seconds", like: "Under the Wire", settings: ["seconds"] },
     brokeTie: { name: "Breaks a tie with their vote", like: "Tie Breaker", settings: [] },
     firstVoteNTimes: { name: "Is the first vote in, a number of times", like: "First In", settings: ["count"], counts: true },
@@ -41,11 +45,17 @@ const RULES = {
     nPeopleVoted: { name: "Gets a number of votes on one zzzap", like: "Big Crowd", settings: ["count"] },
     textedPersonJoined: { name: "Texts a zzzap to someone who then joins", like: "Brought a Friend", settings: [], counts: true },
     votedOrSentInWindow: { name: "Votes or sends during set dates", like: "Valentine's Day", settings: ["side", "window"] },
-    // Building blocks (Zak's part 2, item 8): what they do + what makes it
-    // special. Once only until Zak's general counting is live (WS, 12/17).
-    compose: { name: "Build your own", like: "anything new", settings: ["compose"] },
-    given: { name: "Handed out with Give", like: "Day One", settings: [], given: true },
 };
+
+/// Voting or sending follows from the rule (Stacy, 12/18: nobody picks it).
+const VOTING_RULES = ["votedWithinSeconds", "brokeTie", "firstVoteNTimes"];
+function sideFor(rule) {
+    if (!rule) return "voting";
+    if (rule.type === "compose") return ["vote", "comment"].includes(rule.settings?.do) ? "voting" : "sending";
+    if (rule.type === "votedOrSentInWindow") return rule.settings?.side === "sending" ? "sending" : "voting";
+    if (rule.type === "given") return "voting";
+    return VOTING_RULES.includes(rule.type) ? "voting" : "sending";
+}
 
 /// The progress each counting rule levels on (functions/badges.js METRIC).
 const METRICS = {
@@ -57,22 +67,29 @@ const METRICS = {
 };
 
 /// Building blocks, in plain words (functions/badges.js DO + SPECIAL).
+/// "Texts a zzzap" waits until the server reports texting (Zak's list CB).
 const DOS = [
     ["vote", "Votes"], ["send", "Sends a zzzap"], ["comment", "Leaves a thought"],
-    ["photo", "Sends a photo zzzap"], ["storm", "Sends a Storm"], ["text", "Texts a zzzap to someone"],
+    ["photo", "Sends a photo zzzap"], ["storm", "Sends a Storm"],
 ];
+/// Each special and the actions the server can check it on today (checked
+/// 12/18 against functions/index.js). The rest wait on Zak's list CB.
+/// `result` ones are judged when the zzzap ends; the time ones when it's
+/// sent, so the two can't be mixed yet.
 const SPECIALS = [
-    ["firstVoteIn", "Their vote is the first one in"],
-    ["lastNSeconds", "In the last seconds"],
-    ["brokeTie", "Their vote breaks a tie"],
-    ["pickedWinner", "Their pick wins"],
-    ["onlyVotedTheirAnswer", "Nobody else picks their answer"],
-    ["wonByOne", "The winner wins by one vote"],
-    ["allOneAnswer", "Every vote picks the same answer"],
-    ["everyoneVoted", "Everyone it went to votes"],
-    ["afterMidnight", "After midnight, their time (12 to 5 AM)"],
-    ["clockWindow", "At set times or days"],
-    ["dateWindow", "On set dates"],
+    ["lastNSeconds", "In the last seconds", ["vote"]],
+    ["everyoneVoted", "Everyone it went to votes", ["send"], "result"],
+    ["allOneAnswer", "Every vote picks the same answer", ["send"], "result"],
+    ["wonByOne", "The winner wins by one vote", ["send"], "result"],
+    ["afterMidnight", "After midnight, their time (12 to 5 AM)", ["vote", "send", "photo", "storm"], "time"],
+    ["clockWindow", "At set times or days", ["vote", "send", "photo", "storm"], "time"],
+    ["dateWindow", "On set dates", ["vote", "send", "photo", "storm"], "time"],
+    // Can't earn yet (the server doesn't send these facts): shown only on a
+    // coin that already has one, so a save doesn't drop it.
+    ["firstVoteIn", "Their vote is the first one in", []],
+    ["brokeTie", "Their vote breaks a tie", []],
+    ["pickedWinner", "Their pick wins", []],
+    ["onlyVotedTheirAnswer", "Nobody else picks their answer", []],
 ];
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const ZONES = [
@@ -239,6 +256,12 @@ function ruleWords(rule) {
         }
         return side;
     }
+    case "compose": {
+        const did = DOS.find(([v]) => v === s.do)?.[1] || (s.do === "text" ? "Texts a zzzap" : "Does something");
+        const extras = Object.keys(s.special || {}).map(k => SPECIALS.find(([key]) => key === k)?.[1]?.toLowerCase()).filter(Boolean);
+        return [did, ...extras].join(", ");
+    }
+    case "given": return "Handed out with Give";
     default: return RULES[r.type]?.name || "No rule yet";
     }
 }
@@ -288,8 +311,8 @@ function savedHowOften() {
 
 const KIND_WORDS = {
     counting: ["Levels up", "Bronze → Silver → Electrum."],
-    oneTime: ["One time", "Earned once, in the metal picked below."],
-    given: ["Given", "Handed out with Give, in the metal picked below."],
+    oneTime: ["One time", "Earned once, in one metal (Look, below)."],
+    given: ["Given", "Handed out with Give after it's saved, in one metal (Look, below)."],
 };
 
 /// The rim a coin shows when it isn't leveling: gunmetal for special days,
@@ -421,7 +444,7 @@ function coinRow(coin) {
     const text = el("div", "coin-row-text");
     const detail = el("div", "coin-row-rule");
     detail.append(el("span", `coin-kind coin-kind-${kind}`, KIND_WORDS[kind][0]),
-        document.createTextNode(` · ${ruleWords(coin.rule)}${coin.hidden ? " · hidden" : ""}${coin.side === "sending" ? " · sending" : " · voting"}`));
+        document.createTextNode(` · ${ruleWords(coin.rule)}${coin.hidden ? " · hidden" : ""}${kind === "given" ? "" : sideFor(coin.rule) === "sending" ? " · sending" : " · voting"}`));
     text.append(el("div", "coin-row-name", coin.name || "Untitled"), detail);
     const steps = kind === "counting" ? stepsWords(coin) : null;
     if (steps) text.append(el("div", "coin-row-rule", steps));
@@ -463,7 +486,6 @@ function fillForm() {
     const c = editing;
     els.name.value = c.name || "";
     els.meaning.value = c.meaning || "";
-    els.side.forEach(r => { r.checked = r.value === (c.side || "voting"); });
     els.rule.value = c.rule?.type || "";
     els.hidden.checked = c.hidden === true;
     els.from.value = c.liveFrom ? toLocalInput(c.liveFrom) : "";
@@ -562,18 +584,21 @@ function renderRuleSettings() {
         queueMicrotask(sync);
     }
     if (want.includes("compose")) fields.push(...composeFields(s));
+    let kind = null;
     if (RULES[type]) {
-        const kind = kindForRule(type, type === "compose" ? { settings: { howOften: savedHowOften() } } : null);
+        kind = kindForRule(type, type === "compose" ? { settings: { howOften: savedHowOften() } } : null);
         const line = el("p", "surge-muted");
         line.append(el("span", `coin-kind coin-kind-${kind}`, KIND_WORDS[kind][0]), document.createTextNode(` ${KIND_WORDS[kind][1]}`));
         fields.push(line);
         if (kind === "counting") fields.push(stepFields());
-        else fields.push(metalField());
         if (kind === "given") fields.push(numberFields());
     }
     els.ruleSettings.replaceChildren(...fields);
-    // The metal row reads the date special, which is only on the page now.
-    if (want.includes("compose")) renderMetalAgain();
+    // Everything below waits for a rule; given coins can't be earned, so
+    // Hidden and the earning dates don't apply to them.
+    $("coin-after-rule").hidden = !kind;
+    $("coin-earnable-only").hidden = kind === "given";
+    renderMetalAgain();
     renderPreview();
     renderButtons();
 }
@@ -678,28 +703,9 @@ function composeFields(settings) {
     parts.push(doRow);
 
     const box = el("div", "coin-specials");
-    box.append(el("div", "coin-steps-title", "What makes it special (optional, all must hold)"));
-    for (const [key, words] of SPECIALS) {
-        const item = el("div", "coin-special");
-        const label = el("label", "coin-check");
-        const check = el("input");
-        check.type = "checkbox";
-        check.id = `coin-sp-${key}`;
-        check.checked = Object.prototype.hasOwnProperty.call(special, key);
-        label.append(check, document.createTextNode(` ${words}`));
-        item.append(label);
-        const inner = specialExtra(key, special[key]);
-        if (inner) {
-            const extra = el("div", "coin-sp-extra");
-            extra.append(inner);
-            item.append(extra);
-            const sync = () => { extra.hidden = !check.checked; };
-            check.addEventListener("change", sync);
-            sync();
-        }
-        check.addEventListener("change", () => { renderMetalAgain(); renderButtons(); });
-        box.append(item);
-    }
+    const drawSpecials = () => renderSpecials(box, doSelect.value, special);
+    doSelect.addEventListener("change", () => { drawSpecials(); renderMetalAgain(); });
+    drawSpecials();
     parts.push(box);
 
     const saved = savedHowOften();
@@ -708,6 +714,64 @@ function composeFields(settings) {
         : `How often: ${saved.mode === "nInARow" ? "in a row" : "a number of times"} (kept as saved).`);
     parts.push(how);
     return parts;
+}
+
+/// The specials for the picked action: only ones the server can check for it,
+/// plus any this coin already has. Nothing until an action is picked.
+function renderSpecials(box, doValue, saved) {
+    if (!doValue) { box.hidden = true; box.replaceChildren(); return; }
+    // Keep what's ticked on the page across a redraw (else the saved coin's).
+    const ticked = new Set(SPECIALS.map(([k]) => k).filter(k => $(`coin-sp-${k}`)?.checked));
+    const had = key => box.childElementCount ? ticked.has(key) : Object.prototype.hasOwnProperty.call(saved, key);
+    const offer = SPECIALS.filter(([key, , dos]) => dos.includes(doValue) || had(key));
+    box.hidden = false;
+    if (!offer.length) {
+        box.replaceChildren(el("div", "coin-steps-title", "Nothing extra to add for this one."));
+        return;
+    }
+    const items = [el("div", "coin-steps-title", "What makes it special (optional, all must hold)")];
+    for (const [key, words, dos, group] of offer) {
+        const item = el("div", "coin-special");
+        item.dataset.group = group || "";
+        const label = el("label", "coin-check");
+        const check = el("input");
+        check.type = "checkbox";
+        check.id = `coin-sp-${key}`;
+        check.checked = had(key);
+        const works = dos.includes(doValue);
+        label.append(check, document.createTextNode(` ${words}${works ? "" : " (can't earn yet)"}`));
+        item.append(label);
+        const inner = specialExtra(key, saved[key]);
+        let extra = null;
+        if (inner) {
+            extra = el("div", "coin-sp-extra");
+            extra.append(inner);
+            item.append(extra);
+        }
+        check.addEventListener("change", () => { syncSpecials(box); renderMetalAgain(); renderButtons(); });
+        items.push(item);
+    }
+    const note = el("p", "surge-muted coin-mix-note", "How it turns out and when it's sent can't be mixed yet.");
+    items.push(note);
+    box.replaceChildren(...items);
+    syncSpecials(box);
+}
+
+/// Shows each ticked special's settings, and keeps "how it turns out" and
+/// "when it's sent" apart (they're checked at different moments today).
+function syncSpecials(box) {
+    const on = group => [...box.querySelectorAll(`.coin-special[data-group="${group}"] input[type=checkbox]`)].some(c => c.checked);
+    const result = on("result");
+    const time = on("time");
+    for (const item of box.querySelectorAll(".coin-special")) {
+        const check = item.querySelector("input[type=checkbox]");
+        const g = item.dataset.group;
+        check.disabled = !check.checked && ((g === "time" && result) || (g === "result" && time));
+        const extra = item.querySelector(".coin-sp-extra");
+        if (extra) extra.hidden = !check.checked;
+    }
+    const note = box.querySelector(".coin-mix-note");
+    if (note) note.hidden = !(result || time) || !box.querySelector('.coin-special[data-group="result"]');
 }
 
 /// The settings a special condition asks for, or null.
@@ -797,10 +861,13 @@ function specialExtra(key, value) {
     return null;
 }
 
-/// The metal row depends on the date special, so redraw it when that changes.
+/// The metal sits under Look. Level-up coins have none (Bronze → Silver →
+/// Electrum); the date special turns it gunmetal, so redraw on changes.
 function renderMetalAgain() {
-    const old = [...els.ruleSettings.querySelectorAll(".form-row")].find(r => r.firstChild?.textContent === "Metal");
-    if (old) old.replaceWith(metalField());
+    const slot = $("coin-metal-slot");
+    const type = els.rule.value;
+    const kind = RULES[type] ? kindForRule(type, type === "compose" ? { settings: { howOften: savedHowOften() } } : null) : null;
+    slot.replaceChildren(...(kind && kind !== "counting" ? [metalField()] : []));
     renderPreview();
 }
 
@@ -1075,7 +1142,7 @@ function buildDef(overrides = {}) {
         color: editing.color || "",
         imagePath: editing.imagePath || "",
         hidden: els.hidden.checked,
-        side: els.side.find(r => r.checked)?.value || "voting",
+        side: "voting", // set from the rule below
         liveFrom: fromLocalInput(els.from.value, false),
         liveTo: fromLocalInput(els.to.value, true),
         retired: editing.retired === true,
@@ -1087,8 +1154,10 @@ function buildDef(overrides = {}) {
         numberMode: document.querySelector('input[name="coin-number-mode"]:checked')?.value || editing.numberMode || "sequence",
         sharedNumber: $("coin-shared-number") ? Math.max(1, Math.floor(Number($("coin-shared-number").value)) || 1) : (editing.sharedNumber || 1),
     };
+    def.side = sideFor(def.rule);
     const kind = kindForRule(def.rule.type, def.rule);
     def.kind = kind;
+    if (kind === "given") { def.hidden = false; def.liveFrom = null; def.liveTo = null; }
     if (kind === "counting") {
         def.metric = METRICS[def.rule.type] || editing.metric || "";
         def.levelSteps = readSteps().steps;
@@ -1376,7 +1445,6 @@ function wire() {
     els.say = $("coin-say-btn");
     els.versions = $("coin-say-results");
     els.palette = $("coin-palette");
-    els.side = [...document.querySelectorAll('input[name="coin-side"]')];
     els.rule = $("coin-rule");
     els.ruleSettings = $("coin-rule-settings");
     els.hidden = $("coin-hidden");
@@ -1401,7 +1469,7 @@ function wire() {
     els.meaning.addEventListener("input", renderButtons);
     els.say.addEventListener("click", sayItLikeZzzap);
     els.rule.addEventListener("change", renderRuleSettings);
-    [els.hidden, els.from, els.to, ...els.side, ...els.audience].forEach(input => input.addEventListener("change", renderButtons));
+    [els.hidden, els.from, els.to, ...els.audience].forEach(input => input.addEventListener("change", renderButtons));
 
     $("coins-new").addEventListener("click", () => openEditor(null));
     $("coins-refresh").addEventListener("click", loadCoins);
