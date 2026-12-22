@@ -297,7 +297,7 @@
     },
     {
       "say": "note / Notes From Zzzap",
-      "means": "A short card from Zzzap on Home, under the status line: a title, a line or two, at most one button. Never a push. Past ones are in Me, Help, Notes From Zzzap.",
+      "means": "A short card from Zzzap on Home, under the logo and what is going on: a title, a line or two, at most one button. Never a push. Past ones are in Me, Help, Notes From Zzzap.",
       "avoid": [
         "announcement",
         "message",
