@@ -282,7 +282,7 @@ function updatePreview() {
     els.previewBody.classList.toggle("note-placeholder", !chosen);
     // The yellow words are the tap, so the big button shows only if a note
     // has a button but no yellow words (older versions written before 12/25).
-    els.previewButton.hidden = !els.action.value || !!yellowWord();
+    els.previewButton.hidden = !els.action.value || !chosen || !!yellowWord();
     els.previewButton.textContent = chosen?.button || "Button";
 }
 
