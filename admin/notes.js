@@ -247,13 +247,20 @@ function findWord(text, word) {
     return -1;
 }
 
-/// Fills `node` with `text`, the yellow word wrapped in a span when `word` is set.
+/// Like the app (Stacy, 12/25): the marked word is yellow only when the
+/// note has a button, since tapping the words then does the same; with no
+/// button it's bold white.
+function markClass() {
+    return els.action.value ? "note-yellow-word" : "note-bold-word";
+}
+
+/// Fills `node` with `text`, the marked word wrapped in a span when `word` is set.
 function fillWithYellow(node, text, word) {
     const i = word ? findWord(text, word) : -1;
     if (i < 0) { node.textContent = text; return false; }
     node.replaceChildren(
         document.createTextNode(text.slice(0, i)),
-        el("span", "note-yellow-word", text.slice(i, i + word.length)),
+        el("span", markClass(), text.slice(i, i + word.length)),
         document.createTextNode(text.slice(i + word.length)));
     return true;
 }
