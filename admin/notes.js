@@ -247,20 +247,13 @@ function findWord(text, word) {
     return -1;
 }
 
-/// Like the app (Stacy, 12/25): the marked word is yellow only when the
-/// note has a button, since tapping the words then does the same; with no
-/// button it's bold white.
-function markClass() {
-    return els.action.value ? "note-yellow-word" : "note-bold-word";
-}
-
 /// Fills `node` with `text`, the marked word wrapped in a span when `word` is set.
 function fillWithYellow(node, text, word) {
     const i = word ? findWord(text, word) : -1;
     if (i < 0) { node.textContent = text; return false; }
     node.replaceChildren(
         document.createTextNode(text.slice(0, i)),
-        el("span", markClass(), text.slice(i, i + word.length)),
+        el("span", "note-yellow-word", text.slice(i, i + word.length)),
         document.createTextNode(text.slice(i + word.length)));
     return true;
 }
@@ -271,12 +264,15 @@ function fillTitleAndBody(titleNode, bodyNode, title, body, word) {
     fillWithYellow(bodyNode, body, inTitle ? "" : word);
 }
 
+/// Like the app (Stacy, 12/25): only a note with a button gets a yellow
+/// word, since tapping the words then does the same as the button. With no
+/// button nothing is marked; the title is emphasis enough.
 function yellowWord() {
-    return chosen?.highlight && els.yellow.checked ? chosen.highlight : "";
+    return chosen?.highlight && els.action.value && els.yellow.checked ? chosen.highlight : "";
 }
 
 function updatePreview() {
-    els.yellowRow.classList.toggle("hidden", !chosen?.highlight);
+    els.yellowRow.classList.toggle("hidden", !chosen?.highlight || !els.action.value);
     if (chosen) fillTitleAndBody(els.previewTitle, els.previewBody, chosen.title, chosen.body, yellowWord());
     else {
         els.previewTitle.textContent = "Title";
@@ -666,7 +662,7 @@ function renderVersions() {
         const text = el("div");
         const title = el("div", "voice-option-title");
         const body = el("div", "voice-option-body");
-        fillTitleAndBody(title, body, option.title, option.body, option.highlight);
+        fillTitleAndBody(title, body, option.title, option.body, els.action.value ? option.highlight : "");
         text.append(title, body);
         if (option.button) text.append(el("div", "voice-option-button", option.button));
         row.append(text, el("span", "voice-option-pick", chosen?.id === option.id ? "Picked" : "Pick"));
