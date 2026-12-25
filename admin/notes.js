@@ -264,11 +264,11 @@ function fillTitleAndBody(titleNode, bodyNode, title, body, word) {
     fillWithYellow(bodyNode, body, inTitle ? "" : word);
 }
 
-/// Like the app (Stacy, 12/25): only a note with a button gets a yellow
-/// word, since tapping the words then does the same as the button. With no
-/// button nothing is marked; the title is emphasis enough.
+/// Like the app (Stacy, 12/25): a note you tap has no big button; its yellow
+/// action words in the text are the tap. A note with nothing to tap has no
+/// yellow; the title is emphasis enough.
 function yellowWord() {
-    return chosen?.highlight && els.action.value && els.yellow.checked ? chosen.highlight : "";
+    return chosen?.highlight && els.action.value ? chosen.highlight : "";
 }
 
 function updatePreview() {
@@ -280,7 +280,9 @@ function updatePreview() {
     }
     els.previewTitle.classList.toggle("note-placeholder", !chosen);
     els.previewBody.classList.toggle("note-placeholder", !chosen);
-    els.previewButton.hidden = !els.action.value;
+    // The yellow words are the tap, so the big button shows only if a note
+    // has a button but no yellow words (older versions written before 12/25).
+    els.previewButton.hidden = !els.action.value || !!yellowWord();
     els.previewButton.textContent = chosen?.button || "Button";
 }
 
@@ -664,7 +666,7 @@ function renderVersions() {
         const body = el("div", "voice-option-body");
         fillTitleAndBody(title, body, option.title, option.body, els.action.value ? option.highlight : "");
         text.append(title, body);
-        if (option.button) text.append(el("div", "voice-option-button", option.button));
+        if (option.button && !option.highlight) text.append(el("div", "voice-option-button", option.button));
         row.append(text, el("span", "voice-option-pick", chosen?.id === option.id ? "Picked" : "Pick"));
         row.addEventListener("click", () => {
             chosen = option;
